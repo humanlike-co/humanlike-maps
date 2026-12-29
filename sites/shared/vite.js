@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
+import { written } from './letters.js'
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url))
 const plainScript = {
@@ -44,7 +45,6 @@ const papers = (name, address, env) => {
 
 /** The list of well-known places for the suggestions, cut into parts by the first two or three letters of every word of a name. */
 const places = () => {
-  const plain = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ'), wordsOf = (t) => plain(t).split(/[\s\-–(),/.'’´`&:!]+/).filter(Boolean)
   const partName = (letters) => letters.replace(/[^a-z\d]/g, (c) => `_${c.codePointAt(0).toString(16)}`)
   // words in very many names lead to a place only when they come first, or when all the world knows it
   const COMMON = new Set("the of and de la le el les los las du des di del della do da al en in on am an der die das und sur sous upon st saint san santa sankt agios agia museum national park airport international station university river lake mount mountain island islands church cathedral castle palace bridge temple tower square street stadium city central north south east west new old county country commune municipality republic state district province region prefecture department metropolitan royal grand great little town village hill hills beach bay park garden gardens house building center centre hotel hall college school academy institute library theatre theater opera arena field ground line memorial monument mosque abbey monastery fort port square μουσειο σταθμοσ αεροδρομιο νησι λιμνη ποταμοσ οροσ ορη βουνα κομητεια πανεπιστημιο εθνικο παρκο δημοκρατια επαρχια περιφερεια δημοσ νομοσ πολη πολιτεια γεφυρα ναοσ καθεδρικοσ εκκλησια μονη πυργοσ παλατι καστρο πλατεια σταδιο βιβλιοθηκη θεατρο κολπο κολποσ θαλασσα ηφαιστειο κρατησ διεθνησ διεθνεσ αρχαιο αρχαιολογικο των του τησ τησ και αγιοσ αγια".split(' '))
@@ -56,7 +56,7 @@ const places = () => {
     const lists = new Map(), put = (key, row, most) => { const list = lists.get(key) ?? []; if (list.length < most && list.at(-1) !== row) { list.push(row); lists.set(key, list) } }
     for (const row of rows) {
       const [name, greek, native, , , , , weight, , , , , , also = ''] = row.split('\t'), keys = new Set()
-      for (const n of [name, greek, native, ...also.split('|')]) wordsOf(n).forEach((w, i) => { if (!i || +weight > 60 || (!COMMON.has(w) && w.length > 1)) for (const l of [1, 2, 3]) if (w.length >= l) keys.add(w.slice(0, l)) })
+      for (const line of [name, greek, native, ...also.split('|')].flatMap((n) => written(n))) line.split(' ').forEach((w, i) => { if (!i || +weight > 60 || (!COMMON.has(w) && w.length > 1)) for (const l of [1, 2, 3]) if (w.length >= l) keys.add(w.slice(0, l)) })
       for (const key of keys) put(key, row, key.length === 1 ? 60 : Infinity)
     }
     // a list with few places stands in the file of the letters before it: 'pz' in p.js, 'sab' in sa.js

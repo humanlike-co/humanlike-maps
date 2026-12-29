@@ -1,10 +1,12 @@
 // A whole map in one call.
 import { askAgain } from './again.js'
 import { addBuildings, keepBuildings } from './buildings.js'
+import { evenDrag } from './drag.js'
 import { addIcons } from './icons.js'
 import { styleReady } from './images.js'
 import { addLandmarks } from './landmarks/index.js'
 import { looks } from './looks.js'
+import { addPlaces, keepPlaces } from './places/index.js'
 import { makeSteady } from './steady.js'
 import { style } from './style.js'
 
@@ -16,6 +18,7 @@ const DEFAULTS = {
   landmarks: undefined, // all looks but the minimal one have them
   buildings: true,
   tiles: undefined,
+  evenDrag: true, // the ground follows the hand as on Apple Maps
 }
 const settingsOf = new WeakMap()
 const partsOf = new WeakMap()
@@ -41,6 +44,7 @@ export function createMap(library, options = {}) {
   })
   addIcons(map)
   askAgain(map)
+  if (own.evenDrag ?? DEFAULTS.evenDrag) evenDrag(map)
   if (rest.trackResize !== false) fillBox(map)
 
   // MapLibre GL JS writes with the letters of the device from version 5.20 on
@@ -92,7 +96,8 @@ async function apply(map, settings) {
   const { osm, hills } = next.sources
   if (hills) hills.attribution = `${osm.attribution} ${hills.attribution}`
 
-  const letters = lettersOfPage(typeof look === 'string' ? looks[look][theme] : look)
+  const colors = typeof look === 'string' ? looks[look][theme] : look
+  const letters = lettersOfPage(colors)
   if (letters) {
     const turn = (settings.turn = (settings.turn ?? 0) + 1)
     await letters
@@ -101,7 +106,9 @@ async function apply(map, settings) {
   // landmarks and buildings take their colours and names from the style, and follow it by themselves
   toggle(map, addLandmarks, landmarks ?? look !== 'minimal')
   toggle(map, addBuildings, buildings && { library: settings.library, ...buildings })
+  toggle(map, addPlaces, (places === 'signs' || places.as === 'signs') && !colors.pins?.drop && places)
   keepBuildings(map, next)
+  keepPlaces(map, next)
   map.setStyle(next, {
     diff: fonts === 'device' && styleReady(map), // newer versions change only what differs, without a flash
     validate: typeof look !== 'string', // our own looks are known to be right, and the check takes time at every start

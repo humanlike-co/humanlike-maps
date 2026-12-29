@@ -1,5 +1,6 @@
 // The kinds of places one can look for, and the words people type for them.
 // `is` reads a point of the map tiles, `ask` is the word for Nominatim when the map is too far away to hold every place.
+import { plain } from './letters.js'
 import MapUI from './parts/map-ui.mjs'
 
 const kindOf = (p) => MapUI.kindOf[p.subclass] ?? MapUI.kindOf[p.class]
@@ -26,10 +27,7 @@ export const GROUPS = {
   gym: { name: 'Gyms', kind: 'gym', is: of('gym'), ask: 'gym', words: 'gym fitness γυμναστηριο' },
   shop: { name: 'Shopping', kind: 'shop', is: of('shop'), ask: 'clothes shop', words: 'shop shopping store clothes mall μαγαζια' },
 }
-export { kindOf }
-
-/** Letters without accents and capitals, for comparing: 'Καφές' → 'καφεσ' */
-export const plain = (text = '') => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ς/g, 'σ').trim()
+export { kindOf, plain }
 
 const WORDS = Object.entries(GROUPS).flatMap(([id, g]) => [g.name, ...g.words.split(' ')].map((w) => [plain(w).replace(/-/g, ' '), id]))
 /** 'coffee', 'Museums' or 'φαρμακείο' → the id of the group, or null */

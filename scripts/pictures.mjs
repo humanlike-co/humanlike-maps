@@ -30,6 +30,11 @@ const shots = [
     size: [1280, 640],
     options: { look: 'cupertino', theme: 'light', center: [23.7272, 37.9706], zoom: 16, pitch: 60, bearing: -28 },
   },
+  {
+    name: 'places',
+    size: [1280, 640],
+    options: { theme: 'light', places: 'signs', center: [22.9472, 40.6327], zoom: 16.8, pitch: 60, bearing: 0 },
+  },
   ...['cupertino', 'material', 'minimal'].flatMap((look) =>
     ['light', 'dark'].map((theme) => ({
       name: `${look}-${theme}`,
@@ -70,6 +75,7 @@ async function lane() {
         window.landmarks = options.look !== 'minimal'
         const landmarks = window.landmarks && { url: '/landmarks/', animate: false }
         await start({ landmarks, attributionControl: false, ...options })
+        if (options.places) await maps.addPlaces(map).settled()
         if (!fly) return
         await maps.addLandmarks(map).flyTo(fly, { duration: 0 })
         await settled()

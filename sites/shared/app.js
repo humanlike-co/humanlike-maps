@@ -2,12 +2,13 @@
 // A site listens with app.on('place results trip …', …) and draws its own panels.
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './parts/map-ui.css'
-import { addLandmarks } from './parts/humanlike-maps.mjs'
+import { addLandmarks, addPlaces } from './parts/humanlike-maps.mjs'
 import MapUI from './parts/map-ui.mjs'
 import * as address from './address.js'
 import * as live from './live.js'
 import { GROUPS, groupOf, groupsLike, kindOf, plain } from './kinds.js'
 import { landmarks } from './landmarks.js'
+import { written } from './letters.js'
 import { makeMap, mapLayers, maplibregl } from './map.js'
 import { placeList, same, store } from './store.js'
 import { Trip } from './trip.js'
@@ -226,9 +227,10 @@ export function createApp({ look, container, phone = 700, start = ATHENS, result
       ...(area ? { kind: 'place', city: p.class, label: { city: 'City', town: 'Town', village: 'Village', island: 'Island' }[p.class] ?? 'Neighbourhood' } : { kind: kindOf(p) ?? 'place', label: kinds[kindOf(p)]?.[2] ?? (p.subclass ?? 'Place').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) }),
     }
   }
-  // the names the map itself holds: `layer` is 'poi' for shops and sights, 'place' for quarters and villages, 'transportation_name' for streets
-  const inTiles = (test, layer = 'poi') => {
-    const [[w, s], [e, n]] = inSight(), from = middle(), all = new Map(), sight = ([x, y]) => x > w && x < e && y > s && y < n
+  // the names the map itself holds: `layer` is 'poi' for shops and sights, 'place' for quarters and villages, 'transportation_name' for streets.
+  // Only what one sees, or with `around` everything the map has loaded: also what a panel covers and what lies just past the edge
+  const inTiles = (test, layer = 'poi', around = false) => {
+    const [[w, s], [e, n]] = inSight(), from = middle(), all = new Map(), sight = ([x, y]) => around || (x > w && x < e && y > s && y < n)
     for (const feature of map.querySourceFeatures('osm', { sourceLayer: layer })) {
       const { id, properties } = feature
       if (!properties.name || !test(properties)) continue
@@ -286,8 +288,8 @@ export function createApp({ look, container, phone = 700, start = ATHENS, result
         // one place can stand in the map twice, as a point and as a house
         found = spread(found.filter((p, i) => !found.slice(0, i).some((q) => q.name === p.name && metres(q.at, p.at) < 150)))
       } else {
-        const t = plain(text), names = (l) => [l.name, ...Object.values(l.names ?? {}), ...(l.aliases ?? [])].map(plain)
-        const own = landmarks.filter((l) => names(l).some((n) => n.includes(t))).map((l) => ({ ...live.fromLandmark(l), exact: names(l).includes(t), metres: metres(middle(), l.at) })).sort((a, b) => a.metres - b.metres)
+        const typed = written(text).filter(Boolean), names = (l) => [l.name, ...Object.values(l.names ?? {}), ...(l.aliases ?? [])].flatMap((n) => written(n))
+        const own = landmarks.filter((l) => names(l).some((n) => typed.some((t) => n.includes(t)))).map((l) => ({ ...live.fromLandmark(l), exact: names(l).some((n) => typed.includes(n)), metres: metres(middle(), l.at) })).sort((a, b) => a.metres - b.metres)
         // the name of a landmark, or of a city, needs no search: it opens, wherever the map is
         const known = own.find((l) => l.exact)
         const famous = known ?? (await live.wellKnown(text, { at: middle(), zoom: map.getZoom() }))
@@ -362,18 +364,29 @@ export function createApp({ look, container, phone = 700, start = ATHENS, result
 
   /** What could be meant while someone types; own places come at once, the well-known ones of the world with `tell` a moment later */
   let typing = 0
+  // with every key all names of the map are looked at, in a town over ten thousand: the ways to write each are worked out once
+  const ways = new Map()
+  const waysOf = (p) => {
+    const key = `${p.name}|${p['name:en']}|${p['name:latin']}`
+    if (!ways.has(key)) { if (ways.size > 1e5) ways.clear(); ways.set(key, live.spellings(p).flatMap((name) => written(name))) }
+    return ways.get(key)
+  }
   async function suggest(text, tell) {
-    const my = ++typing, t = plain(text)
-    if (!t) { tell([]); return }
-    const starts = (name) => plain(name ?? '').split(/[\s\-(]+/).some((w, i, all) => all.slice(i).join(' ').startsWith(t))
+    const my = ++typing, typed = written(text), asked = typed.map((t) => t.split(' '))
+    if (!typed[0]) { tell([]); return }
+    // the words of a name one after the other, each at least begun: 'vas. sofias' is Vasilissis Sofias, 'st pauls' St Paul's, 'sacre coeur' Sacré-Cœur
+    const begins = (name) => asked.some((ask) => ` ${name}`.includes(` ${ask[0]}`) && name.split(' ').some((_, i, words) => ask.every((t, k) => words[i + k]?.startsWith(t))))
+    const starts = (name) => written(name ?? '').some(begins)
     const mine = [...recents.all(), ...saved.all()].filter((p) => starts(p.name) || starts(p.local)).slice(0, 3).map((p) => ({ ...p, recent: true }))
     // the best first: a name that is or begins like this counts more than a word inside it, and what is near more than what is far
-    const at = middle(), zoom = map.getZoom(), pull = live.pullOf(zoom), fits = (names) => Math.max(...names.filter(Boolean).map(plain).map((n) => (n === t ? 0.3 : n.startsWith(t) ? 0.15 : 0)))
+    const at = middle(), zoom = map.getZoom(), pull = live.pullOf(zoom), fits = (names) => Math.max(...names.filter(Boolean).flatMap((n) => written(n)).map((n) => (typed.includes(n) ? 0.3 : typed.some((t) => n.startsWith(t)) ? 0.15 : 0)))
     const known = landmarks.map((l) => [l, [l.name, ...Object.values(l.names ?? {}), ...(l.aliases ?? [])]]).filter(([, names]) => names.some(starts)).map(([l, names]) => { const far = metres(at, l.at); return { ...live.fromLandmark(l), metres: far, score: 0.3 + fits(names) + pull * Math.exp(-far / 90000) } }).sort((a, b) => b.score - a.score || a.metres - b.metres)
-    const like = (p) => live.spellings(p).some(starts), here = (layer, most, extra) => inTiles(like, layer).slice(0, most).map((p) => ({ ...p, score: extra + pull + fits([p.name, p.local]) }))
-    const onMap = () => (t.length < 2 ? [] : [...here('place', 2, 0.15), ...(zoom > 13.5 ? [...here('poi', 3, 0), ...here('transportation_name', 2, 0.05)] : [])])
+    const like = (p) => waysOf(p).some(begins), here = (layer, most, extra) => inTiles(like, layer, true).map((p) => ({ ...p, score: extra + pull + fits([p.name, p.local]) })).sort((a, b) => b.score - a.score).slice(0, most)
+    const onMap = () => (typed[0].length < 2 ? [] : [...here('place', 2, 0.15), ...(zoom > 13.5 ? [...here('poi', 3, 0), ...here('transportation_name', 2, 0.05)] : [])])
     const groups = groupsLike(text).map((group) => ({ group, name: GROUPS[group].name, kind: GROUPS[group].kind }))
-    const twice = (p, q) => same(p, q) || (plain(p.name) === plain(q.name) && metres(p.at, q.at) < (p.city || q.city ? 9000 : 300))
+    // a street is another place than the stop, the shop or the board that is called like it, but not another than its square, its bridge or its landmark
+    const road = (p) => p.label === 'Street', apart = (p, q) => road(p) !== road(q) && ![p, q].some((x) => x.landmark || x.label === 'Square' || x.label === 'Bridge')
+    const twice = (p, q) => !apart(p, q) && (same(p, q) || (plain(p.name) === plain(q.name) && metres(p.at, q.at) < (p.city || q.city ? 9000 : 300)))
     // of two that are the same place the landmark stays, for it has a model, with the better of both scores
     const join = (...lists) => {
       const all = []
@@ -405,11 +418,7 @@ export function createApp({ look, container, phone = 700, start = ATHENS, result
   const hush = (places) => {
     const signs = places.filter((p) => p.landmark).flatMap(({ landmark: id }) => ['landmark', 'drawing'].flatMap((kind) => ['light', 'dark'].map((theme) => `${kind}|${id}|${theme}`)))
     quiet = [ui.instead(places.flatMap((p) => [p.name, p.local]), ['place-pins', 'landmark-pins'])]
-    if (signs.length) quiet.push(ui.keep(() => {
-      const list = LANDMARK_LAYERS.filter((id) => map.getLayer(id)), was = list.map((id) => map.getFilter(id))
-      list.forEach((id, i) => map.setFilter(id, ['all', ...(was[i] ? [was[i]] : []), ['!', ['in', ['coalesce', ['get', 'icon'], ''], ['literal', signs]]]]))
-      return () => list.forEach((id, i) => map.getLayer(id) && map.setFilter(id, was[i]))
-    }))
+    if (signs.length) quiet.push(ui.sift(LANDMARK_LAYERS, [['!', ['in', ['coalesce', ['get', 'icon'], ''], ['literal', signs]]]]))
   }
   const drawTrip = (what) => {
     if (what === 'chosen' && lines) { lines.select(trip.chosen); return }
@@ -506,6 +515,9 @@ export function createApp({ look, container, phone = 700, start = ATHENS, result
     if (map.queryRenderedFeatures(box, { layers: layersThere(LANDMARK_LAYERS) }).length) return 'landmark'
     const street = layers.now.street && map.queryRenderedFeatures(box, { layers: layersThere(['site-street-dot', 'site-street-line']) })
     if (street?.length) return { street: street.find((f) => f.layer.id === 'site-street-dot') ?? street[0] }
+    // shops that stand on their roofs are drawn above the map, so the map itself does not know where they are
+    const shop = map.getLayer('place-signs') && addPlaces(map).at(point, 5)
+    if (shop) return { ...shop, geometry: { coordinates: shop.at }, sourceLayer: 'poi' }
     return map.queryRenderedFeatures(box, { layers: layersThere(NAMES) }).find((f) => f.properties.name)
   }
   map.on('click', (e) => {

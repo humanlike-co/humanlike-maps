@@ -16,10 +16,12 @@ const FARTHEST = 8 // beyond it stand the landmarks of other cities
 const SEEN = 4.8 // the map itself draws no pictures and names beyond 5
 const WIDTH = 108
 const ROOM = 84 // side of the empty pictures that keep other names away
+const SMALL = 26 // metres: signs of places keep away from models of this size, and stand on larger ones
 
 export const isTilted = (map) => map.getPitch() > 18
 
 export class Signs {
+  boxes = []
   #view
   #board
   #shown = false
@@ -37,6 +39,7 @@ export class Signs {
     const { map, options, matrix, ranked } = this.#view
     const on = isTilted(map) && Boolean(matrix)
     if (on !== this.#shown) this.#switch(on)
+    this.boxes = []
     if (!on) return
 
     const canvas = map.getCanvas()
@@ -69,6 +72,13 @@ export class Signs {
       }
       if (element) element.node.classList.toggle('on', free)
     }
+
+    const small = ranked.filter(({ visible, state, size }) => visible && state === 'ready' && size <= SMALL)
+    for (const { x, y, scale } of small.flatMap((each) => squares(each, matrix, width, height))) {
+      const half = (ROOM / 2) * scale
+      taken.push([x - half, y - half, x + half, y + half])
+    }
+    this.boxes = taken
 
     if (map.isMoving()) return
     for (const landmark of ranked) {
@@ -171,6 +181,7 @@ export class Signs {
     this.#board = undefined
     this.#shown = false
     this.#room = ''
+    this.boxes = []
   }
 }
 

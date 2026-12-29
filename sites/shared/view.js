@@ -63,6 +63,7 @@ export function suggestions(input, box, { find, show, onpick, onenter, onopen, o
     draw(box, html)
     rows().forEach((row, i) => { row.id = `${id}-${i}`; row.setAttribute('role', 'option'); row.tabIndex = -1 })
     now = -1
+    input.removeAttribute('aria-activedescendant')
     const was = box.hidden
     box.hidden = !String(html).trim()
     input.setAttribute('aria-expanded', !box.hidden)
@@ -78,7 +79,9 @@ export function suggestions(input, box, { find, show, onpick, onenter, onopen, o
   }
   const look = () => {
     const my = ++asked
-    find(input.value.trim(), (list, busy, state) => { if (my === asked && document.activeElement === input) open(show(list, { busy, state, text: input.value.trim() }), list) })
+    now = -1
+    // later answers join the list, but not while someone is choosing with the arrows
+    find(input.value.trim(), (list, busy, state) => { if (my === asked && now < 0 && document.activeElement === input) open(show(list, { busy, state, text: input.value.trim() }), list) })
   }
   input.addEventListener('input', look)
   input.addEventListener('focus', look)

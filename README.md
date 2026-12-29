@@ -17,20 +17,22 @@ account, no bill.
 > logos in it. Their names only say what the looks remind you of.
 
 - **370 landmarks in 38 cities and regions.** Badges from afar, 3D models from close.
-- **Small.** 41 KB over the network, on top of MapLibre GL JS.
+- **Shops that stand on their roofs.** Signs and dots, and a map that follows the hand, both measured on Apple Maps.
+- **Small.** 57 KB over the network, on top of MapLibre GL JS.
 - **Free tiles.** Without a key or a limit, also for business.
 
 | What you get                                            | In short                                                                                                       |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | [Map tiles in three styles](#map-styles)                | `cupertino` in the style of Apple Maps, `material` in the style of Google Maps, `minimal` for your own content |
 | [370 landmarks in 3D](#3d-landmarks)                    | The Acropolis, the Eiffel Tower, Tower Bridge and more in 38 cities and regions, with round badges             |
+| [Places as signs and dots](#places-as-signs-and-dots)   | Shops, cafés and museums on the roofs of their houses, thinned out the way Apple Maps does it                  |
 | [A map UI kit](#map-ui-kit)                             | Pins, place cards, search, directions, turn by turn guidance, clusters, badges and buttons, in both looks      |
 | [Two complete map websites](#two-complete-map-websites) | One in the style of Apple Maps on the web, one in the style of Google Maps on the web, ready to build and host |
 
 ## Quick start
 
 ```sh
-npm install https://github.com/humanlike-co/humanlike-maps/releases/download/v1.0.0/humanlike-maps-1.0.0.tgz maplibre-gl
+npm install https://github.com/humanlike-co/humanlike-maps/releases/download/v1.1.0/humanlike-maps-1.1.0.tgz maplibre-gl
 ```
 
 That is the file of the [latest release](https://github.com/humanlike-co/humanlike-maps/releases). It is not on npm yet.
@@ -125,15 +127,16 @@ weights 400, 500 and 700, otherwise it uses those of the device.
 
 `createMap` takes these, and every option of MapLibre's own `Map`.
 
-| Option      | Default       | What it does                                                                                                                 |
-| ----------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `look`      | `'cupertino'` | `'cupertino'`, `'material'`, `'minimal'` or [your own colours](#your-own-colours)                                            |
-| `theme`     | `'auto'`      | `'light'`, `'dark'`, or `'auto'` to follow the device                                                                        |
-| `lang`      | `'en'`        | Language of the names, such as `'de'`. `'local'` shows the names people use there                                            |
-| `places`    | `true`        | Pins of restaurants, museums, stations and so on                                                                             |
-| `landmarks` | `true`        | Badges and 3D models. `false`, or an object with [options](#3d-landmarks). Off in `minimal`                                  |
-| `buildings` | `true`        | Houses that rise when the map is tilted. `false`, or `{ color }`                                                             |
-| `tiles`     | OpenFreeMap   | Other tiles in the [OpenMapTiles schema](https://openmaptiles.org/schema/): their TileJSON, or an address with `{z}/{x}/{y}` |
+| Option      | Default       | What it does                                                                                                                        |
+| ----------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `look`      | `'cupertino'` | `'cupertino'`, `'material'`, `'minimal'` or [your own colours](#your-own-colours)                                                   |
+| `theme`     | `'auto'`      | `'light'`, `'dark'`, or `'auto'` to follow the device                                                                               |
+| `lang`      | `'en'`        | Language of the names, such as `'de'`. `'local'` shows the names people use there                                                   |
+| `places`    | `true`        | Pins of restaurants, museums, stations and so on. `'signs'` shows them [as signs and dots](#places-as-signs-and-dots)               |
+| `landmarks` | `true`        | Badges and 3D models. `false`, or an object with [options](#3d-landmarks). Off in `minimal`                                         |
+| `buildings` | `true`        | Houses that rise when the map is tilted. `false`, or `{ color }`                                                                    |
+| `tiles`     | OpenFreeMap   | Other tiles in the [OpenMapTiles schema](https://openmaptiles.org/schema/): their TileJSON, or an address with `{z}/{x}/{y}`        |
+| `evenDrag`  | `true`        | A tilted map follows the hand evenly and glides on [as on Apple Maps](#a-map-that-follows-the-hand). `false` for MapLibre's own way |
 
 ### Your own colours
 
@@ -148,6 +151,49 @@ createMap(maplibregl, { container: 'map', look: mine, theme: 'light' })
 
 A colour can also change with the zoom level: `land: { 4: '#dfecb9', 12: '#f5f4eb' }`. All names are in
 [index.d.ts](src/index.d.ts), all values in [looks.js](src/looks.js).
+
+## Places as signs and dots
+
+![Thessaloniki from the side in the Apple Maps style: shops, cafés and banks stand as round signs with their names on the roofs, all others are small dots](docs/pictures/places.webp)
+
+```js
+const map = createMap(maplibregl, {
+  container: 'map',
+  center: [22.9472, 40.6327],
+  zoom: 16.8,
+  pitch: 60,
+  places: { as: 'signs', onClick: ({ name, at }) => console.log(name, at) }, // or only 'signs'
+})
+```
+
+A few places carry a sign with their name, as large in the distance as in front. All others are small dots in the colour
+of their kind. Both stand on the roof of their house, and what lies behind a taller house is not there. Four times a
+second, also while the map moves, it is decided anew who carries a sign: the more important place first, each where it
+finds room. The same view always shows the same signs, whichever way you came to it. Your own markers have the right
+of way: signs and dots make room for them.
+
+We took the rules and the sizes from the real Apple Maps, side by side in 17 views of five cities: there we counted 612
+names, here it is 629.
+
+`addPlaces(map)` gives you the object behind it, with `visible()`, `at(point)`, `update(options)`, `settled()` and
+`remove()`. It also takes over the places of your own style, when their pictures are named like `pin|cafe|#f58220`:
+`addPlaces(map, { layer: 'my-places' })`.
+
+This is for `cupertino` and your own looks with round pins, in MapLibre GL JS 5 and 6. `material` and other libraries
+keep their pins.
+
+### A map that follows the hand
+
+On a tilted map, MapLibre keeps the spot under your finger. The farther away you take hold of it, the faster the map runs
+off. Apple Maps moves the ground evenly instead, wherever your finger is, and lets it glide on when you let go.
+`createMap` does the same:
+
+| Pulled by 100 pixels at zoom 16, tilted by 60 degrees | Far away | In the middle | Near |
+| ----------------------------------------------------- | -------- | ------------- | ---- |
+| Humanlike Maps                                        | 91 m     | 91 m          | 91 m |
+| MapLibre alone                                        | 166 m    | 91 m          | 63 m |
+
+For a map you make yourself, there is `evenDrag(map)`. It needs MapLibre GL JS 5 or 6.
 
 ## 3D landmarks
 

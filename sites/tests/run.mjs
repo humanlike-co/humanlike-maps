@@ -1,6 +1,6 @@
 // Presses every button of both built sites in every state, wide and on a phone, and walks through the main flows.
 //   npm run build && npm test            with several machines: SHARD=1 SHARDS=5 node tests/run.mjs
-// The answers of the free services are replayed from answers.json.gz. STRICT=1 refuses what is not recorded.
+// The answers of the free services are replayed from answers.json.gz. What is not recorded is refused; LIVE=1 asks them for real.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -9,7 +9,7 @@ import { launch } from './chrome.mjs'
 import { serve } from './serve.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url)), dist = path.join(here, '../dist'), out = path.join(here, 'out')
-const { SHARD = 1, SHARDS = 1, PAGES = 4, ONLY = '', STRICT } = process.env
+const { SHARD = 1, SHARDS = 1, PAGES = 4, ONLY = '', LIVE } = process.env
 fs.mkdirSync(out, { recursive: true })
 const wait = (ms) => new Promise((go) => setTimeout(go, ms))
 const { home, close } = await serve()
@@ -39,6 +39,8 @@ const MORE = {
 }
 /** Runs in the page: small helpers for the states above, and a print and a clipboard that only take notes */
 const helpers = () => {
+  // what the map itself does not show now: every condition of these layers once, however often and in whatever order they stand there
+  window.hidden = () => JSON.stringify(['place-pins', 'landmark-pins', 'landmark-names', 'landmark-names-far', 'landmark-drawings'].filter((id) => app.map.getLayer(id)).map((id) => { const flat = (f) => (Array.isArray(f) && f[0] === 'all' ? f.slice(1).flatMap(flat) : [JSON.stringify(f ?? true)]); return [id, ...[...new Set(flat(app.map.getFilter(id)))].sort()] }))
   window.wait = (ms) => new Promise((go) => setTimeout(go, ms))
   window.until = async (test, ms = 25000) => { const end = performance.now() + ms; while (performance.now() < end) { if (test()) return true; await wait(60) } throw new Error(`never: ${test}`) }
   window.glided = () => Promise.race([wait(1500), Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => {})))])
@@ -143,10 +145,18 @@ for (const site of ['google', 'apple']) {
     await type('japan'); await t.key('Enter'); await t.until("app.place?.name === 'Japan' && !app.map.isMoving() && app.map.getZoom() > 3 && app.map.getZoom() < 7", 'a whole country is seen')
     await type('Ermou 40, Athens'); await t.key('Enter'); await t.until("app.place?.name === 'Ermou 40' && app.place.label === 'Address' && !app.map.isMoving() && app.sees(app.place.at)", 'an address is found')
     // streets come out of the map itself: also of a part of the town that it is only just loading, and written as it writes them, whatever the letters on the spot
-    for (const [at, typed, street] of [[[23.73, 37.9765], 'ermou', 'Ermou'], [[2.3525, 48.8566], 'rue de riv', 'Rue de Rivoli']]) {
+    // Karneadou lies past the edge, a word may be shortened, and a board in the Rue Saint-Antoine is called like the street and must not take its place
+    for (const [at, typed, street] of [[[23.73, 37.9765], 'ermou', 'Ermou'], [[23.73, 37.9765], 'karneadou', 'Karneadou'], [[2.3525, 48.8566], 'rue de riv', 'Rue de Rivoli'], [[2.3525, 48.8566], 'rue saint-ant', 'Rue Saint-Antoine'], [[23.73, 37.9765], 'vas. sof', 'Vasilissis Sofias']]) {
       await t.js(`app.home(); app.map.jumpTo({ center: ${JSON.stringify(at)}, zoom: 16 })`); await type(typed)
-      await t.until(`[...document.querySelectorAll('.hit small')].some((s) => s.previousElementSibling.textContent.trim().toLowerCase() === ${JSON.stringify(street.toLowerCase())})`, `${street}, a street of this part of the town`)
+      await t.until(`[...document.querySelectorAll('.hit small')].some((s) => !/board|stop|station/i.test(s.textContent) && s.previousElementSibling.textContent.trim().toLowerCase() === ${JSON.stringify(street.toLowerCase())})`, `${street}, a street of this part of the town`)
     }
+    for (const [typed, name] of [['sacre coeur', 'Sacré-Cœur'], ['st pauls', "St Paul's Cathedral"]]) { await type(typed); await t.until(first(name), `${typed} is ${name}`) }
+    // Oxford Street joins the list late, as from a map that is still loading: the row somebody has chosen by then stays chosen
+    const chosen = "document.querySelector('.hit[aria-selected=true] small')?.previousElementSibling.textContent.trim()"
+    await t.js("app.home(); app.map.jumpTo({ center: [-0.1419, 51.5152], zoom: 16 }); await app.settled(9000); app.map.loaded = () => false; app.map.querySourceFeatures = () => []"); await type('oxford'); await t.until(first('Oxford'), 'the town comes at once'); await t.key('ArrowDown')
+    const name = await t.js(`return ${chosen}`)
+    await t.js("delete app.map.loaded; delete app.map.querySourceFeatures; app.map.fire('idle'); await wait(500)"); t.ok(name && (await t.js(`return ${chosen}`)) === name, 'a chosen row stays chosen when a street joins late')
+    await t.key('Enter'); await t.until(`app.place?.name === ${JSON.stringify(name)}`, 'and Enter opens it')
     await t.js(`app.setLang('el'); ${SEARCH[site]}`); await type('λονδ'); await t.until(first('Λονδίνο'), 'the same in Greek')
   })
   add('a kind of place from far away', site, 'wide', async (t) => {
@@ -298,13 +308,22 @@ for (const site of ['google', 'apple']) {
   }, { lose: (state) => (url) => { if (!TILES.test(url)) return false; state.asked++; return state.gone } })
 }
 for (const site of ['google', 'apple']) add('a phone takes the graphics memory away', site, 'phone', async (t) => {
-  const said = [], hidden = () => t.js("return JSON.stringify(['place-pins', 'landmark-pins', 'landmark-drawings'].map((id) => app.map.getLayer(id) && app.map.getFilter(id)))"); t.page.on('console', (m) => said.push(m.text()))
+  const said = [], hidden = () => t.js('return hidden()'); t.page.on('console', (m) => said.push(m.text()))
   await t.until("!!(app.map.getLayer('landmark-drawings') ?? app.map.getLayer('landmark-names'))", 'the landmarks are there'); const before = await hidden()
   await t.js(`app.layers.set({ transit: true }); ${STATES.trip}; await app.settled(9000)`); t.ok(await hidden() !== before, 'the names of both ends step back')
   await t.js("const c = app.map.getCanvas(), gl = c.getContext('webgl2') ?? c.getContext('webgl'); window.memory = gl.getExtension('WEBGL_lose_context'); memory.loseContext()"); await t.until('!app.map.style', 'the map is gone')
   await t.js('memory.restoreContext()'); await t.until("app.map.isStyleLoaded() && app.map.areTilesLoaded() && app.map.getLayer('site-rail') && app.map.queryRenderedFeatures({ layers: ['mu-routes-on'] }).length", 'it comes back with the way and the trains', 20000)
   t.ok(!said.some((s) => /already exists/.test(s)), 'nothing is put there twice'); await t.js("app.home(); app.layers.set({ transit: false }); await app.settled(9000)")
   t.ok(await t.js("return !app.map.getSource('mu-routes') && !app.map.getLayer('site-rail')"), 'both can be closed'); t.ok(await hidden() === before, 'and every name of the map is there again')
+})
+// What steps back while a place or a way is open comes back when it is closed, whatever the landmarks did to the same layers meanwhile
+for (const site of ['google', 'apple']) add('names and signs step back and return', site, 'wide', async (t) => {
+  await t.until("!!(app.map.getLayer('landmark-drawings') ?? app.map.getLayer('landmark-names'))", 'the landmarks are there'); await t.js(`${START}; await app.settled(9000)`); const same = `hidden() === ${JSON.stringify(await t.js('return hidden()'))}`
+  await t.js(`app.directions({ from: ${FROM}, to: { ...${TO}, landmark: 'acropolismuseum' }, mode: 'car' }); await until(() => app.trip.state === 'ready')`); t.ok(await t.js("return JSON.stringify(app.map.getFilter('landmark-pins')).includes('landmark|acropolismuseum|light')"), 'the sign at the end of a way steps back')
+  await t.js(`${START}; await app.settled(9000)`); await t.until(same, 'a way to a landmark, closed: its sign is back')
+  await t.js(STATES.cafe); const own = `JSON.stringify(app.map.getFilter('place-pins')).includes(JSON.stringify(app.place.name))`; t.ok(await t.js(`return ${own}`), 'the name of an open place steps back')
+  for (const at of ['22.95, 40.63', '-0.12, 51.5', '23.72, 37.98', '2.2945, 48.8584']) { await t.js(`app.map.jumpTo({ center: [${at}], zoom: 12.5 })`); await wait(250); t.ok(await t.js(`return ${own}`), `it stays back at ${at}`) }
+  await t.js('app.home()'); await wait(400); t.ok(await t.js("return JSON.stringify(app.map.getFilter('place-pins')).includes('Eiffel Tower')"), 'closed in Paris: no landmark has a twin there'); await t.js(`${START}; await app.settled(9000)`); await t.until(same, 'back in Athens all is as before')
 })
 // The smallest chance a browser has: no graphics, no scripts
 for (const site of ['google', 'apple']) for (const size of ['wide', 'phone']) add('a browser that cannot draw', site, size, async (t) => {
@@ -350,7 +369,7 @@ async function run({ name, site, size, run: body, spoil, lose, expected }) {
   const page = await context.newPage(), touch = size === 'phone', url = `${home}/${site}-style/index.html`
   page.on('pageerror', (e) => expected?.test(e.message) || wrong.push(`script error: ${e.message.slice(0, 160)}`))
   page.on('console', (m) => { if (/no action|TypeError|is not a function|Content Security Policy/.test(m.text())) wrong.push(m.text().slice(0, 160)) })
-  await replay(page, { missing: spoil ? new Set() : missing, strict: !!STRICT || !!spoil, picture: jpeg, spoil: spoil && EVIL, lose: lose?.(state) })
+  await replay(page, { missing: spoil ? new Set() : missing, strict: !LIVE || !!spoil, picture: jpeg, spoil: spoil && EVIL, lose: lose?.(state) })
   await page.evaluateOnNewDocument(helpers)
   await page.setViewport({ deviceScaleFactor: 1, ...SIZES[size] })
   await page.setGeolocation({ latitude: 37.9755, longitude: 23.7348 })

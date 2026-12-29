@@ -110,7 +110,7 @@ export function pinLayer(places) {
     type: 'symbol',
     source: 'landmark-pins',
     minzoom: 14.6,
-    layout: { ...places.layout, 'symbol-sort-key': ['get', 'rank'] },
+    layout: { ...places.layout, visibility: 'visible', 'symbol-sort-key': ['get', 'rank'] },
     paint: places.paint,
   }
 }

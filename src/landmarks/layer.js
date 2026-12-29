@@ -252,7 +252,7 @@ export class ModelLayer {
 
       const [x0, y0, x1, y1] = file.box
       const area = [x0, y1, x1 - x0, y0 - y1]
-      landmark.model = { buffer, count, foot, roof, walls, area, born: performance.now() }
+      landmark.model = { buffer, count, foot, roof, walls, area, parts: file.parts, born: performance.now() }
       landmark.top = file.top ?? [(x0 + x1) / 2, (y0 + y1) / 2, landmark.height]
       landmark.state = 'ready'
     } catch (error) {

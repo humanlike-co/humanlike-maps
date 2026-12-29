@@ -56,6 +56,9 @@ export function addLandmarks(map, options) {
   return landmarks
 }
 
+/** The landmarks of a map, when it has them. */
+export const landmarksOf = (map) => onMap.get(map)
+
 class Landmarks {
   /** Every landmark, and those to show: the chosen one first, then the more famous ones. */
   landmarks = []
@@ -181,6 +184,16 @@ class Landmarks {
     const { map } = this
     const { flat, standing } = this.#below
     if (flat !== standing && map.getLayer('landmarks')) map.moveLayer('landmarks', tilted ? standing : flat)
+  }
+
+  /** What no other sign may cover on a tilted map, as boxes on the screen: the signs, and models as small as a statue. */
+  boxes() {
+    return this.#signs.boxes
+  }
+
+  /** The landmarks that stand on the map as models now. */
+  standing() {
+    return this.#shown().filter(({ state }) => state === 'ready')
   }
 
   /** Bridges take the place of their own roads, once their models are there. */

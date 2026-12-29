@@ -1,4 +1,4 @@
-/*! humanlike-maps 1.0.0 | MIT | earcut (c) Mapbox, ISC | place icons from Maki, CC0 */
+/*! humanlike-maps 1.1.0 | MIT | earcut (c) Mapbox, ISC | place icons from Maki, CC0 */
 
 // src/again.js
 var PAUSES = [1, 3, 8, 20, 30];
@@ -59,11 +59,11 @@ var known = /* @__PURE__ */ new Map();
 var libraries = /* @__PURE__ */ new WeakSet();
 var last = 0;
 var canCut = (library, { tiles }) => typeof library?.addProtocol === "function" && tiles.every((each) => /^https?:/.test(each) && !each.replace(/\{[zxy]\}/g, "").includes("{"));
-function housesSource(library, map, { tiles, scheme = "xyz", maxzoom }, leftOut2) {
+function housesSource(library, map, { tiles, scheme = "xyz", maxzoom }, leftOut) {
   if (!libraries.has(library)) library.addProtocol(PROTOCOL, answer);
   libraries.add(library);
   const id = ++last;
-  known.set(id, { map, tiles, scheme, leftOut: leftOut2 });
+  known.set(id, { map, tiles, scheme, leftOut });
   const address = `${PROTOCOL}://${id}/{z}/{x}/{y}`;
   return {
     source: { type: "vector", tiles: [address], scheme, minzoom: Math.min(14, maxzoom), maxzoom },
@@ -78,19 +78,23 @@ function answer({ url }, how) {
 }
 async function read(url, signal) {
   const [id, z, x, y] = url.split("/").slice(-4).map(Number);
-  const nothing = new ArrayBuffer(0);
-  if (!known.has(id)) return nothing;
-  const { map, tiles, scheme, leftOut: leftOut2 } = known.get(id);
+  if (!known.has(id)) return new ArrayBuffer(0);
+  const { map, leftOut, ...source } = known.get(id);
+  const [tile, points] = await Promise.all([fetchTile(map, source, [z, x, y], signal), leftOut()]);
+  if (!tile.length) return new ArrayBuffer(0);
+  const size2 = 2 ** z;
+  const row = source.scheme === "tms" ? size2 - 1 - y : y;
+  const near = points.map((point) => [point[0] * size2 - x, point[1] * size2 - row]).filter((point) => point.every((each) => each > -0.1 && each < 1.1));
+  return cutHouses(tile, near);
+}
+async function fetchTile(map, { tiles }, [z, x, y], signal) {
   const address = tiles[(x + y) % tiles.length].replace(/\{([zxy])\}/g, (_, key) => ({ z, x, y })[key]);
   const request = await map._requestManager?.transformRequest?.(address, "Tile") ?? { url: address };
   const { headers, credentials } = request;
-  const [tile, points] = await Promise.all([fetch(request.url, { headers, credentials, signal }), leftOut2()]);
-  if (tile.status === 204 || tile.status === 404) return nothing;
+  const tile = await fetch(request.url, { headers, credentials, signal });
+  if (tile.status === 204 || tile.status === 404) return new Uint8Array(0);
   if (!tile.ok) throw new Error(`${tile.status} ${address}`);
-  const size2 = 2 ** z;
-  const row = scheme === "tms" ? size2 - 1 - y : y;
-  const near = points.map((point) => [point[0] * size2 - x, point[1] * size2 - row]).filter((point) => point.every((each) => each > -0.1 && each < 1.1));
-  return cutHouses(new Uint8Array(await tile.arrayBuffer()), near);
+  return new Uint8Array(await tile.arrayBuffer());
 }
 var LAYER = 3;
 var [NAME, OBJECT, KEY, EXTENT] = [1, 2, 3, 5];
@@ -128,7 +132,7 @@ function cutHouses(tile, points) {
 }
 function objectOf(tile, { from, to }, hide) {
   const parts = fields(tile, from, to);
-  const content = (wanted, read2) => parts.filter(({ field }) => field === wanted).flatMap((part) => read2(tile, part));
+  const content = (wanted, read3) => parts.filter(({ field }) => field === wanted).flatMap((part) => read3(tile, part));
   const tags = content(TAGS, numbers);
   const hidden = tags.some((key, i) => i % 2 === 0 && key === hide);
   const houses = [];
@@ -176,9 +180,9 @@ function holds({ box, rings: [ring] }, x, y) {
   return inside;
 }
 function written(tile, { parts, tags }, houses, hide) {
-  return parts.flatMap(({ field, start, to }) => {
+  return parts.flatMap(({ field, start: start2, to }) => {
     if (field === GEOMETRY) return message(GEOMETRY, [geometryOf(houses.flatMap(({ rings }) => rings))]);
-    if (field !== TAGS) return [tile.subarray(start, to)];
+    if (field !== TAGS) return [tile.subarray(start2, to)];
     const out = [];
     for (let i = 0; i < tags.length; i += 2) if (tags[i] !== hide) write(out, tags[i], tags[i + 1]);
     return message(TAGS, [Uint8Array.from(out)]);
@@ -186,25 +190,25 @@ function written(tile, { parts, tags }, houses, hide) {
 }
 function fields(bytes, from = 0, to = bytes.length) {
   const all2 = [];
-  const reader = { bytes, at: from };
-  while (reader.at < to) {
-    const start = reader.at;
-    const tag = number(reader);
+  const reader2 = { bytes, at: from };
+  while (reader2.at < to) {
+    const start2 = reader2.at;
+    const tag = number(reader2);
     const kind = tag & 7;
-    const value = kind === 0 || kind === 2 ? number(reader) : void 0;
-    const content = reader.at;
-    if (kind === 2) reader.at += value;
-    else if (kind !== 0) reader.at += kind === 1 ? 8 : 4;
-    all2.push({ field: tag >> 3, start, from: content, to: reader.at, value });
+    const value = kind === 0 || kind === 2 ? number(reader2) : void 0;
+    const content = reader2.at;
+    if (kind === 2) reader2.at += value;
+    else if (kind !== 0) reader2.at += kind === 1 ? 8 : 4;
+    all2.push({ field: tag >> 3, start: start2, from: content, to: reader2.at, value });
   }
   return all2;
 }
-function number(reader) {
+function number(reader2) {
   let value = 0;
   let place = 1;
   let byte;
   do {
-    byte = reader.bytes[reader.at++];
+    byte = reader2.bytes[reader2.at++];
     value += (byte & 127) * place;
     place *= 128;
   } while (byte > 127);
@@ -213,23 +217,23 @@ function number(reader) {
 var signed = (value) => value % 2 ? -(value + 1) / 2 : value / 2;
 function numbers(bytes, { from, to }) {
   const all2 = [];
-  const reader = { bytes, at: from };
-  while (reader.at < to) all2.push(number(reader));
+  const reader2 = { bytes, at: from };
+  while (reader2.at < to) all2.push(number(reader2));
   return all2;
 }
 function ringsOf(bytes, { from, to }) {
   const rings = [];
-  const reader = { bytes, at: from };
+  const reader2 = { bytes, at: from };
   let x = 0;
   let y = 0;
-  while (reader.at < to) {
-    const command = number(reader);
+  while (reader2.at < to) {
+    const command = number(reader2);
     if ((command & 7) === CLOSE) continue;
     if ((command & 7) === MOVE) rings.push([]);
     const ring = rings.at(-1);
     for (let left = command >> 3; left > 0; left--) {
-      x += signed(number(reader));
-      y += signed(number(reader));
+      x += signed(number(reader2));
+      y += signed(number(reader2));
       ring.push(x, y);
     }
   }
@@ -337,6 +341,7 @@ var lightOf = (theme) => ({
 var isLabel = ({ type }) => type === "symbol";
 var onMap = /* @__PURE__ */ new WeakMap();
 var replaced = /* @__PURE__ */ new WeakMap();
+var listeners2 = /* @__PURE__ */ new WeakMap();
 function addBuildings(map, options) {
   const there = onMap.get(map);
   if (there) return options ? there.update(options) : there;
@@ -347,8 +352,14 @@ function addBuildings(map, options) {
 function replaceBuildings(map, houses) {
   replaced.set(map, houses);
   onMap.get(map)?.again();
+  for (const listener of listeners2.get(map) ?? []) listener();
 }
-var leftOut = async (map) => await replaced.get(map)?.() ?? { points: [], ids: [] };
+var replacedHouses = async (map) => await replaced.get(map)?.() ?? { points: [], ids: [] };
+function onReplacedHouses(map, listener) {
+  if (!listeners2.has(map)) listeners2.set(map, /* @__PURE__ */ new Set());
+  listeners2.get(map).add(listener);
+  return () => listeners2.get(map).delete(listener);
+}
 var risen = (map) => onMap.get(map)?.raised ? Math.min(1, (map.getPitch() - TILT) / 12) : 0;
 var keepBuildings = (map, style2) => onMap.get(map)?.keep(style2);
 var Buildings = class {
@@ -468,7 +479,7 @@ var Buildings = class {
     const map = this.#map;
     if (map.getSource(LAYER2)) return;
     this.#forget?.();
-    const houses = housesSource(library, map, source, async () => (await leftOut(map)).points);
+    const houses = housesSource(library, map, source, async () => (await replacedHouses(map)).points);
     this.#forget = houses.forget;
     this.#source = houses.source;
     map.addSource(LAYER2, houses.source);
@@ -476,11 +487,175 @@ var Buildings = class {
   /** Where single houses cannot be taken out, those go that share their object in the tiles with few others. */
   async #hide() {
     const map = this.#map;
-    const { ids } = await leftOut(map);
+    const { ids } = await replacedHouses(map);
     if (!ids.length || !styleReady(map) || !map.getLayer(LAYER2)) return;
     map.setFilter(LAYER2, ["all", STANDING, ["match", ["id"], ids, false, true]]);
   }
 };
+
+// src/landmarks/math.js
+var RADIAN = Math.PI / 180;
+var EARTH = 40075016686e-3;
+var clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+var ease = (value) => value * value * (3 - 2 * value);
+var worldX = (lon) => (lon + 180) / 360;
+var worldY = (lat) => (1 - Math.asinh(Math.tan(lat * RADIAN)) / Math.PI) / 2;
+var metre = (lat) => 1 / (EARTH * Math.cos(lat * RADIAN));
+
+// src/drag.js
+var GLIDE = { flat: 0.2, tilted: 0.4 };
+var [SLOWEST, END] = [200, 10];
+var NEWEST = 0.8;
+var [SAME, LONG] = [2.02, 7];
+var RESTING = 60;
+var KEPT = 200;
+var onMap2 = /* @__PURE__ */ new WeakSet();
+function evenDrag(map) {
+  const handlers = map.handlers ?? map._handlerManager;
+  if (onMap2.has(map) || !handlers) return;
+  onMap2.add(map);
+  const box = map.getCanvasContainer();
+  const hand = followHand(box);
+  map.on("remove", hand.forget);
+  box.addEventListener("dragstart", (event) => event.preventDefault());
+  followGround(map, handlers, box);
+  glideOn(map, handlers, hand);
+}
+function movedCenter({ zoom, bearing, center: [lng, lat] }, x, y) {
+  const size2 = 512 * 2 ** zoom;
+  const [cos, sin] = [Math.cos(bearing * RADIAN), Math.sin(bearing * RADIAN)];
+  const east = worldX(lng) - (x * cos - y * sin) / size2;
+  const south = Math.min(1, Math.max(0, worldY(lat) - (x * sin + y * cos) / size2));
+  return [east * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * south))) / RADIAN];
+}
+function speedOf(places, release, finger = false) {
+  const speed = [0, 0];
+  if (!places.length) return speed;
+  const last3 = places.at(-1);
+  let from = places[0];
+  const add = (to) => {
+    const time = to[0] - from[0];
+    if (time < SAME) return;
+    for (const axis of [0, 1]) {
+      const now = (to[axis + 1] - from[axis + 1]) / time * 1e3;
+      speed[axis] = speed[axis] ? NEWEST * now + (1 - NEWEST) * speed[axis] : now;
+    }
+    from = to;
+  };
+  for (const place of places.slice(1)) if (place === last3 || place[0] - from[0] >= LONG) add(place);
+  if (release && finger && release[0] - last3[0] > RESTING) return [0, 0];
+  if (release && !finger) {
+    from = last3;
+    add(release);
+  }
+  return speed;
+}
+function glideOf(speed, tilted) {
+  if (!(speed > SLOWEST)) return null;
+  const share = tilted ? GLIDE.tilted : GLIDE.flat;
+  const seconds = share * Math.log(speed / END);
+  const whole = 1 - END / speed;
+  return { seconds, pixels: speed * share * whole, easing: (part) => (1 - Math.exp(-part * seconds / share)) / whole };
+}
+function followHand(box) {
+  let places = [];
+  let held;
+  let finger;
+  let release;
+  const place = ({ timeStamp, clientX, clientY }) => [timeStamp, clientX, clientY];
+  const down = (event) => {
+    if (!event.isPrimary) return;
+    held = event.pointerId;
+    finger = event.pointerType === "touch";
+    places = [place(event)];
+    release = void 0;
+  };
+  const move = (event) => {
+    if (event.pointerId !== held) return;
+    places.push(...(event.getCoalescedEvents?.() ?? []).map(place), place(event));
+    if (places.length > KEPT) places = places.slice(-KEPT / 2);
+  };
+  const up = (event) => {
+    if (event.pointerId !== held) return;
+    release = place(event);
+    held = void 0;
+  };
+  box.addEventListener("pointerdown", down, true);
+  window.addEventListener("pointermove", move, true);
+  window.addEventListener("pointerup", up, true);
+  return {
+    speed: () => speedOf(places, release, finger),
+    forget() {
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", up, true);
+    }
+  };
+}
+function ratio(map) {
+  const { top = 0, bottom = 0 } = map.getPadding();
+  const field = map.getVerticalFieldOfView?.() ?? 36.87;
+  const distance = map.getCanvas().clientHeight / 2 / Math.tan(field / 2 * RADIAN);
+  return 1 / Math.max(0.25, 1 - (top - bottom) / 2 / distance * Math.tan(map.getPitch() * RADIAN));
+}
+var isEven = (map, { zoomDelta, bearingDelta, pitchDelta, rollDelta }) => !zoomDelta && !bearingDelta && !pitchDelta && !rollDelta && map.getPitch() > 0.5 && !map.getTerrain?.() && isPlane(map);
+var isPlane = (map) => map.getProjection?.()?.type !== "globe";
+function moved(map, { x, y }) {
+  const { lng, lat } = map.getCenter();
+  const more = ratio(map);
+  return movedCenter({ zoom: map.getZoom(), bearing: map.getBearing(), center: [lng, lat] }, x * more, y * more);
+}
+function followGround(map, handlers, box) {
+  if (handlers._handleMapControls && handlers._panByPixels) {
+    const usual = handlers._handleMapControls;
+    handlers._handleMapControls = function(frame) {
+      const { deltas, panDelta, state } = frame;
+      if (!panDelta || !isEven(map, deltas)) return usual.call(this, frame);
+      const middle2 = map.project(map.getCenter());
+      const pixels2 = middle2.sub(map.project(moved(map, panDelta)));
+      return this._panByPixels(state, this._camera._projectState(state), pixels2);
+    };
+    return;
+  }
+  const known2 = /* @__PURE__ */ new WeakSet();
+  const change = () => {
+    const helper = map.cameraHelper;
+    const usual = helper?.handleMapControlsPan;
+    if (!usual || known2.has(helper)) return;
+    known2.add(helper);
+    helper.handleMapControlsPan = function(deltas, view, spot) {
+      if (!deltas.panDelta || !isEven(map, deltas)) return usual.call(this, deltas, view, spot);
+      const { lng, lat } = view.center;
+      const more = ratio(map);
+      const { x, y } = deltas.panDelta;
+      const at = movedCenter({ zoom: view.zoom, bearing: view.bearing, center: [lng, lat] }, x * more, y * more);
+      view.setCenter(new view.center.constructor(...at));
+    };
+  };
+  change();
+  box.addEventListener("pointerdown", change, true);
+}
+function glideOn(map, handlers, hand) {
+  const inertia = handlers._inertia;
+  const usual = inertia?._onMoveEnd;
+  if (!usual) return;
+  inertia._onMoveEnd = function(options) {
+    const all2 = (this._inertiaBuffer ?? []).map(({ settings }) => settings);
+    const turns = ({ zoomDelta, bearingDelta, pitchDelta, rollDelta }) => zoomDelta || bearingDelta || pitchDelta || rollDelta;
+    if (!all2.some(({ panDelta }) => panDelta) || all2.some(turns) || !isPlane(map)) return usual.call(this, options);
+    this.clear();
+    const [x, y] = hand.speed();
+    const speed = Math.hypot(x, y);
+    const glide = glideOf(speed, map.getPitch() > 0.01);
+    if (!glide) return void 0;
+    const share = glide.pixels / speed;
+    return {
+      center: moved(map, { x: x * share, y: y * share }),
+      duration: glide.seconds * 1e3,
+      easing: glide.easing,
+      noMoveStart: true
+    };
+  };
+}
 
 // src/shapes.js
 var SHAPES = {
@@ -527,20 +702,20 @@ function drawIcon(name, { scale = 3, createCanvas = pageCanvas, Path = globalThi
   const [kind, first, second] = name.split("|");
   if (!Object.hasOwn(SIZES, kind)) return null;
   const [width, height] = SIZES[kind];
-  const canvas = createCanvas(width * scale, height * scale);
-  const context = canvas.getContext("2d", { willReadFrequently: true });
+  const canvas2 = createCanvas(width * scale, height * scale);
+  const context = canvas2.getContext("2d", { willReadFrequently: true });
   context.scale(scale, scale);
   DRAW[kind](context, first, second, { scale, Path });
   return {
-    image: context.getImageData(0, 0, canvas.width, canvas.height),
+    image: context.getImageData(0, 0, canvas2.width, canvas2.height),
     options: { pixelRatio: scale, ...kind === "sign" && stretchable(scale) }
   };
 }
 function pageCanvas(width, height) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
+  const canvas2 = document.createElement("canvas");
+  canvas2.width = width;
+  canvas2.height = height;
+  return canvas2;
 }
 var DRAW = {
   pin(context, icon, color, { scale, Path }) {
@@ -634,7 +809,7 @@ function lighter(hex, white) {
 }
 
 // src/addresses.js
-var VERSION = "1.0.0";
+var VERSION = "1.1.0";
 var HOME = `https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@v${VERSION}/`;
 var SPRITES = `${HOME}styles/sprites/`;
 var LANDMARKS = `${HOME}landmarks/`;
@@ -679,23 +854,14 @@ async function decoded(url) {
   return image;
 }
 function pixels(image, width = image.naturalWidth, height = image.naturalHeight) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
+  const canvas2 = document.createElement("canvas");
+  canvas2.width = width;
+  canvas2.height = height;
+  const context = canvas2.getContext("2d", { willReadFrequently: true });
   context.drawImage(image, 0, 0, width, height);
   return context.getImageData(0, 0, width, height);
 }
 var clearPicture = (width, height = width) => ({ width, height, data: new Uint8Array(4 * width * height) });
-
-// src/landmarks/math.js
-var RADIAN = Math.PI / 180;
-var EARTH = 40075016686e-3;
-var clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-var ease = (value) => value * value * (3 - 2 * value);
-var worldX = (lon) => (lon + 180) / 360;
-var worldY = (lat) => (1 - Math.asinh(Math.tan(lat * RADIAN)) / Math.PI) / 2;
-var metre = (lat) => 1 / (EARTH * Math.cos(lat * RADIAN));
 
 // node_modules/earcut/src/earcut.js
 var steiners = /* @__PURE__ */ new Set();
@@ -740,24 +906,24 @@ function earcut(data, holeIndices, dim = 2) {
   );
   return triangles;
 }
-function linkedList(data, start, end, dim, clockwise) {
-  let last2 = null;
-  const sum = signedArea(data, start, end, dim);
+function linkedList(data, start2, end, dim, clockwise) {
+  let last3 = null;
+  const sum = signedArea(data, start2, end, dim);
   ringsArea += clockwise ? Math.abs(sum) : -Math.abs(sum);
   if (clockwise === sum > 0) {
-    for (let i = start; i < end; i += dim) last2 = insertNode(i / dim | 0, data[i], data[i + 1], last2);
+    for (let i = start2; i < end; i += dim) last3 = insertNode(i / dim | 0, data[i], data[i + 1], last3);
   } else {
-    for (let i = end - dim; i >= start; i -= dim) last2 = insertNode(i / dim | 0, data[i], data[i + 1], last2);
+    for (let i = end - dim; i >= start2; i -= dim) last3 = insertNode(i / dim | 0, data[i], data[i + 1], last3);
   }
-  if (last2 && equals(last2, last2.next)) {
-    removeNode(last2);
-    last2 = last2.next;
+  if (last3 && equals(last3, last3.next)) {
+    removeNode(last3);
+    last3 = last3.next;
   }
-  return last2;
+  return last3;
 }
-function filterPoints(start, end = start) {
-  const full = end === start;
-  let p = start, again;
+function filterPoints(start2, end = start2) {
+  const full = end === start2;
+  let p = start2, again;
   do {
     again = false;
     if (p !== p.next && (steiners.size === 0 || !steiners.has(p)) && (equals(p, p.next) || area(p.prev, p, p.next) === 0)) {
@@ -810,12 +976,12 @@ function earcutLinked(ear, triangles, minX, minY, invSize) {
   }
   earsArea += sum;
 }
-function isConvex(start) {
-  let p = start;
+function isConvex(start2) {
+  let p = start2;
   do {
     if (area(p.prev, p, p.next) >= 0) return false;
     p = p.next;
-  } while (p !== start);
+  } while (p !== start2);
   return true;
 }
 function isEar(ear) {
@@ -841,8 +1007,8 @@ function isEarHashed(ear, minX, minY, invSize) {
   }
   return true;
 }
-function cureLocalIntersections(start, triangles) {
-  let p = start;
+function cureLocalIntersections(start2, triangles) {
+  let p = start2;
   let cured = false;
   do {
     const a = p.prev, b = p.next.next;
@@ -851,15 +1017,15 @@ function cureLocalIntersections(start, triangles) {
       earsArea += Math.abs(area(a, p, b));
       removeNode(p);
       removeNode(p.next);
-      p = start = b;
+      p = start2 = b;
       cured = true;
     }
     p = p.next;
-  } while (p !== start);
+  } while (p !== start2);
   return cured ? filterPoints(p) : p;
 }
-function splitEarcut(start) {
-  let a = start;
+function splitEarcut(start2) {
+  let a = start2;
   do {
     let b = a.next.next;
     while (b !== a.prev) {
@@ -873,17 +1039,17 @@ function splitEarcut(start) {
       b = b.next;
     }
     a = a.next;
-  } while (a !== start);
+  } while (a !== start2);
 }
 var indexActive = false;
 function eliminateHoles(data, holeIndices, outerNode, dim) {
   const queue = [];
   for (let i = 0, len = holeIndices.length; i < len; i++) {
-    const start = holeIndices[i] * dim;
+    const start2 = holeIndices[i] * dim;
     const end = i < len - 1 ? holeIndices[i + 1] * dim : data.length;
     const list = (
       /** @type {Node} */
-      linkedList(data, start, end, dim, false)
+      linkedList(data, start2, end, dim, false)
     );
     if (list === list.next) steiners.add(list);
     queue.push(getLeftmost(list));
@@ -1022,14 +1188,14 @@ var sortBuf = [];
 var zArr = new Uint32Array(0);
 var zBuf = new Uint32Array(0);
 var counts = new Uint32Array(256);
-function indexCurve(start, minX, minY, invSize) {
-  let p = start;
+function indexCurve(start2, minX, minY, invSize) {
+  let p = start2;
   let n = 0;
   do {
     p.z = zOrder(p.x, p.y, minX, minY, invSize);
     sortArr[n++] = p;
     p = p.next;
-  } while (p !== start);
+  } while (p !== start2);
   sortNodes(n);
   let prev = null;
   for (let i = 0; i < n; i++) {
@@ -1107,12 +1273,12 @@ function zOrder(x, y, minX, minY, invSize) {
   y = (y | y << 1) & 1431655765;
   return x | y << 1;
 }
-function getLeftmost(start) {
-  let p = start, leftmost = start;
+function getLeftmost(start2) {
+  let p = start2, leftmost = start2;
   do {
     if (p.x < leftmost.x || p.x === leftmost.x && p.y < leftmost.y) leftmost = p;
     p = p.next;
-  } while (p !== start);
+  } while (p !== start2);
   return leftmost;
 }
 function pointInTriangle(ax, ay, bx, by, cx, cy, px, py) {
@@ -1191,16 +1357,16 @@ function splitPolygon(a, b) {
   b2.prev = bp;
   return b2;
 }
-function insertNode(i, x, y, last2) {
+function insertNode(i, x, y, last3) {
   const p = createNode(i, x, y);
-  if (!last2) {
+  if (!last3) {
     p.prev = p;
     p.next = p;
   } else {
-    p.next = last2.next;
-    p.prev = last2;
-    last2.next.prev = p;
-    last2.next = p;
+    p.next = last3.next;
+    p.prev = last3;
+    last3.next.prev = p;
+    last3.next = p;
   }
   return p;
 }
@@ -1232,10 +1398,10 @@ function createNode(i, x, y) {
     }
   );
 }
-function signedArea(data, start, end, dim) {
-  const y0 = data[start + 1];
+function signedArea(data, start2, end, dim) {
+  const y0 = data[start2 + 1];
   let sum = 0;
-  for (let i = start, j = end - dim; i < end; i += dim) {
+  for (let i = start2, j = end - dim; i < end; i += dim) {
     sum += (data[j] - data[i]) * (data[i + 1] - y0 + (data[j + 1] - y0));
     j = i;
   }
@@ -1278,15 +1444,15 @@ function joinRings(flat, count) {
   };
   const [outer, inner] = [twiceArea(0), twiceArea(count)];
   const direction = outer * inner > 0 ? 1 : -1;
-  let start = 0;
+  let start2 = 0;
   let nearest = Infinity;
   for (let i = 0; i < count; i++) {
     const distance = Math.hypot(flat[0] - flat[2 * (count + i)], flat[1] - flat[2 * (count + i) + 1]);
     if (distance >= nearest) continue;
     nearest = distance;
-    start = i;
+    start2 = i;
   }
-  const opposite = (i) => count + ((start + direction * i) % count + count) % count;
+  const opposite = (i) => count + ((start2 + direction * i) % count + count) % count;
   const triangles = [];
   let covered = 0;
   for (let i = 0; i < count; i++) {
@@ -1484,11 +1650,11 @@ function wallPicture(face) {
   const join = (spots) => {
     const width = spots[0].face?.[4];
     if (!width) return spots;
-    const [start, ...rest] = spots;
+    const [start2, ...rest] = spots;
     if (face.round) {
       for (const each of rest) {
-        if (each.along - start.along > width / 2) each.along -= width;
-        else if (start.along - each.along > width / 2) each.along += width;
+        if (each.along - start2.along > width / 2) each.along -= width;
+        else if (start2.along - each.along > width / 2) each.along += width;
       }
     }
     const middle2 = spots.reduce((sum, each) => sum + each.along, 0) / spots.length;
@@ -1558,9 +1724,9 @@ function cornerList() {
 var MOST = 40;
 var FADE = 260;
 function arrival({ from }, houses) {
-  const start = from - Math.max(0, from - HOUSES_FROM) * houses;
+  const start2 = from - Math.max(0, from - HOUSES_FROM) * houses;
   const full = from + 0.6;
-  return [start, Math.max(start + 0.2, full - Math.max(0, full - HOUSES_FROM - 0.2) * houses)];
+  return [start2, Math.max(start2 + 0.2, full - Math.max(0, full - HOUSES_FROM - 0.2) * houses)];
 }
 var GROUND2 = {
   light: { water: [0.553, 0.859, 0.965], lawn: [0.737, 0.886, 0.635] },
@@ -1704,8 +1870,8 @@ var ModelLayer = class {
       const { model, unit, x, y } = landmark;
       const age = options.animate === false ? 1 : clamp((performance.now() - model.born) / FADE, 0, 1);
       if (age < 1) fading = true;
-      const [start, full] = arrival(landmark, houses);
-      const alpha = ease(clamp((zoom - start) / (full - start), 0, 1)) * age;
+      const [start2, full] = arrival(landmark, houses);
+      const alpha = ease(clamp((zoom - start2) / (full - start2), 0, 1)) * age;
       if (alpha <= 0) continue;
       gl.uniformMatrix4fv(at.matrix, false, placed(matrix, x, y, unit, raised));
       gl.uniform1f(at.alpha, alpha);
@@ -1735,11 +1901,11 @@ var ModelLayer = class {
     const visible = [];
     for (const landmark of landmarks) {
       const { x, y, unit, size: size2, height, off } = landmark;
-      const [start] = arrival(landmark, houses);
+      const [start2] = arrival(landmark, houses);
       const reach = (size2 * 0.75 + (tilted ? height : 0)) * unit + margin;
       const inside = x > west - reach && x < east + reach && y > north - reach && y < south + reach;
-      landmark.near = !off && inside && zoom >= start - 0.5;
-      landmark.visible = landmark.near && zoom > start;
+      landmark.near = !off && inside && zoom >= start2 - 0.5;
+      landmark.visible = landmark.near && zoom > start2;
       if (!landmark.near) continue;
       landmark.seen = performance.now();
       if (!landmark.state && this.#gl) this.#load(landmark);
@@ -1775,7 +1941,7 @@ var ModelLayer = class {
       map.painter?.context?.setDirty?.();
       const [x0, y0, x1, y1] = file.box;
       const area2 = [x0, y1, x1 - x0, y0 - y1];
-      landmark.model = { buffer, count, foot, roof, walls, area: area2, born: performance.now() };
+      landmark.model = { buffer, count, foot, roof, walls, area: area2, parts: file.parts, born: performance.now() };
       landmark.top = file.top ?? [(x0 + x1) / 2, (y0 + y1) / 2, landmark.height];
       landmark.state = "ready";
     } catch (error) {
@@ -1838,8 +2004,8 @@ function leaveOutRoads(map, bridges) {
   }
 }
 function ownFilter(filter) {
-  const last2 = Array.isArray(filter) ? filter[filter.length - 1] : void 0;
-  const isOurs = last2?.[0] === "!" && last2[1]?.[3]?.[0] === "within";
+  const last3 = Array.isArray(filter) ? filter[filter.length - 1] : void 0;
+  const isOurs = last3?.[0] === "!" && last3[1]?.[3]?.[0] === "within";
   if (!isOurs) return filter;
   return filter.length > 2 ? filter[1] : void 0;
 }
@@ -1863,8 +2029,10 @@ var FARTHEST = 8;
 var SEEN = 4.8;
 var WIDTH = 108;
 var ROOM = 84;
+var SMALL = 26;
 var isTilted = (map) => map.getPitch() > 18;
 var Signs = class {
+  boxes = [];
   #view;
   #board;
   #shown = false;
@@ -1880,9 +2048,10 @@ var Signs = class {
     const { map, options, matrix, ranked } = this.#view;
     const on = isTilted(map) && Boolean(matrix);
     if (on !== this.#shown) this.#switch(on);
+    this.boxes = [];
     if (!on) return;
-    const canvas = map.getCanvas();
-    const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+    const canvas2 = map.getCanvas();
+    const [width, height] = [canvas2.clientWidth, canvas2.clientHeight];
     const zoom = map.getZoom();
     const scale = clamp(0.66 + (zoom - 14) * 0.17, 0.66, 1);
     const raised = ease(clamp(map.getPitch() / 30, 0, 1));
@@ -1910,6 +2079,12 @@ var Signs = class {
       }
       if (element) element.node.classList.toggle("on", free);
     }
+    const small = ranked.filter(({ visible, state, size: size2 }) => visible && state === "ready" && size2 <= SMALL);
+    for (const { x, y, scale: scale2 } of small.flatMap((each) => squares(each, matrix, width, height))) {
+      const half = ROOM / 2 * scale2;
+      taken.push([x - half, y - half, x + half, y + half]);
+    }
+    this.boxes = taken;
     if (map.isMoving()) return;
     for (const landmark of ranked) {
       if (!landmark.visible || landmark.state !== "ready") continue;
@@ -1941,8 +2116,8 @@ var Signs = class {
     const node = document.createElement(options.onClick ? "button" : "div");
     node.className = "landmark-sign";
     node.style.color = colors.text;
-    const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => [x, y])).filter(([x, y]) => x || y);
-    node.style.textShadow = around.map(([x, y]) => `${x}px ${y}px 1px ${colors.halo}`).join();
+    const around2 = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => [x, y])).filter(([x, y]) => x || y);
+    node.style.textShadow = around2.map(([x, y]) => `${x}px ${y}px 1px ${colors.halo}`).join();
     if (options.onClick) node.addEventListener("click", () => click(landmark.id));
     const image = document.createElement("img");
     image.alt = "";
@@ -2003,6 +2178,7 @@ var Signs = class {
     this.#board = void 0;
     this.#shown = false;
     this.#room = "";
+    this.boxes = [];
   }
 };
 var depth = (m, { lng, lat }) => m[3] * worldX(lng) + m[7] * worldY(lat) + m[15];
@@ -2029,8 +2205,8 @@ function alongRoad({ id, x, y, unit, line: [x0, y0, x1, y1] }, matrix, width, he
     const [east, north] = [x0 + (x1 - x0) * step / 200, y0 + (y1 - y0) * step / 200];
     const spot = onScreen(matrix, x + east * unit, y - north * unit, 0, width, height);
     if (!spot || spot[0] < -20 || spot[1] < -20 || spot[0] > width + 20 || spot[1] > height + 20) continue;
-    const last2 = spots[spots.length - 1];
-    if (last2 && Math.hypot(spot[0] - last2.x, spot[1] - last2.y) <= 30) continue;
+    const last3 = spots[spots.length - 1];
+    if (last3 && Math.hypot(spot[0] - last3.x, spot[1] - last3.y) <= 30) continue;
     spots.push({ id: id + step, x: spot[0], y: spot[1], scale: 0.3 });
   }
   return spots;
@@ -2097,7 +2273,7 @@ function collection(landmarks, properties) {
     }
   };
 }
-function badgeLayers({ theme, font, from, chosen }) {
+function badgeLayers({ theme, font: font2, from, chosen }) {
   const { text, halo } = BADGE_TEXT[theme];
   const names = {
     id: "landmark-names",
@@ -2109,7 +2285,7 @@ function badgeLayers({ theme, font, from, chosen }) {
       "icon-size": byZoom(14, 0.66, 16, 1),
       "icon-padding": 1,
       "text-field": ["get", "label"],
-      "text-font": font,
+      "text-font": font2,
       "text-size": 10.5,
       "text-letter-spacing": 0.03,
       "text-line-height": 1.08,
@@ -2135,7 +2311,7 @@ var roomLayer = {
     "icon-padding": 0
   }
 };
-function drawingLayer({ theme, font, chosen }) {
+function drawingLayer({ theme, font: font2, chosen }) {
   const { text, halo } = DRAWING_TEXT[theme];
   return {
     id: "landmark-drawings",
@@ -2147,7 +2323,7 @@ function drawingLayer({ theme, font, chosen }) {
       "icon-anchor": "bottom",
       "icon-size": byZoom(13, 0.8, 16, 1),
       "text-field": ["format", ["get", "label"], {}, ["get", "below"], { "font-scale": 0.84 }],
-      "text-font": font,
+      "text-font": font2,
       "text-size": 14,
       "text-anchor": "top",
       "text-offset": [0, 0.15],
@@ -2165,7 +2341,7 @@ function pinLayer(places) {
     type: "symbol",
     source: "landmark-pins",
     minzoom: 14.6,
-    layout: { ...places.layout, "symbol-sort-key": ["get", "rank"] },
+    layout: { ...places.layout, visibility: "visible", "symbol-sort-key": ["get", "rank"] },
     paint: places.paint
   };
 }
@@ -2196,14 +2372,15 @@ var LAYERS = [
   "landmarks"
 ];
 var CLICKABLE = ["landmark-names", "landmark-names-far", "landmark-pins", "landmark-drawings"];
-var onMap2 = /* @__PURE__ */ new WeakMap();
+var onMap3 = /* @__PURE__ */ new WeakMap();
 function addLandmarks(map, options) {
-  const there = onMap2.get(map);
+  const there = onMap3.get(map);
   if (there) return options ? there.update(options) : there;
   const landmarks = new Landmarks(map, options);
-  onMap2.set(map, landmarks);
+  onMap3.set(map, landmarks);
   return landmarks;
 }
+var landmarksOf = (map) => onMap3.get(map);
 var Landmarks = class {
   /** Every landmark, and those to show: the chosen one first, then the more famous ones. */
   landmarks = [];
@@ -2249,9 +2426,9 @@ var Landmarks = class {
     replaceBuildings(this.map);
     this.#models.clear();
     this.#signs.clear();
-    onMap2.delete(this.map);
+    onMap3.delete(this.map);
     const tidy = () => {
-      if (onMap2.has(this.map)) return;
+      if (onMap3.has(this.map)) return;
       this.#clear();
       leaveOutRoads(this.map, []);
     };
@@ -2283,17 +2460,17 @@ var Landmarks = class {
     this.#choose(id);
     const { map } = this;
     const { at, size: size2, height, view } = landmark;
-    const canvas = map.getCanvas();
+    const canvas2 = map.getCanvas();
     const wide = Math.max(size2, height * 1.25, 38);
     const share = wide > 1e3 ? 0.62 : 0.42;
     const metres = EARTH * Math.cos(at[1] * RADIAN);
     const flat = this.options.as === "drawings";
     map.flyTo({
       center: flat ? middle(landmark) : at,
-      zoom: Math.min(19, Math.log2(metres * canvas.clientWidth * share / (512 * wide))),
+      zoom: Math.min(19, Math.log2(metres * canvas2.clientWidth * share / (512 * wide))),
       bearing: flat ? 0 : (view[0] + 540) % 360 - 180,
       pitch: flat ? 0 : view[1],
-      offset: [0, flat ? 0 : canvas.clientHeight * 0.14],
+      offset: [0, flat ? 0 : canvas2.clientHeight * 0.14],
       duration: 1600,
       ...options
     });
@@ -2316,6 +2493,14 @@ var Landmarks = class {
     const { map } = this;
     const { flat, standing: standing2 } = this.#below;
     if (flat !== standing2 && map.getLayer("landmarks")) map.moveLayer("landmarks", tilted ? standing2 : flat);
+  }
+  /** What no other sign may cover on a tilted map, as boxes on the screen: the signs, and models as small as a statue. */
+  boxes() {
+    return this.#signs.boxes;
+  }
+  /** The landmarks that stand on the map as models now. */
+  standing() {
+    return this.#shown().filter(({ state }) => state === "ready");
   }
   /** Bridges take the place of their own roads, once their models are there. */
   replaceRoads() {
@@ -3089,7 +3274,7 @@ var materialDark = {
     }
   }
 };
-var thinner = (widths, factor) => Object.fromEntries(Object.entries(widths).map(([zoom, px]) => [zoom, px * factor]));
+var thinner = (widths2, factor) => Object.fromEntries(Object.entries(widths2).map(([zoom, px]) => [zoom, px * factor]));
 var minimal = {
   quiet: true,
   capitals: false,
@@ -3193,6 +3378,1863 @@ var looks = {
   minimal: { light: minimalLight, dark: minimalDark }
 };
 
+// src/places/boxes.js
+var SQUARE = 100;
+function squaresOf([left, top, right, bottom], x = 0, y = 0) {
+  const line = (value) => Math.floor(value / SQUARE);
+  const all2 = [];
+  for (let i = line(left - x); i <= line(right + x); i++) {
+    for (let j = line(top - y); j <= line(bottom + y); j++) all2.push(i * 4096 + j);
+  }
+  return all2;
+}
+var touches = ([left, top, right, bottom], others, x = 0, y = 0) => others.some((each) => left - x < each[2] && right + x > each[0] && top - y < each[3] && bottom + y > each[1]);
+var Net = class {
+  boxes = [];
+  #squares = /* @__PURE__ */ new Map();
+  add(box) {
+    this.boxes.push(box);
+    for (const square of squaresOf(box)) {
+      if (this.#squares.has(square)) this.#squares.get(square).push(box);
+      else this.#squares.set(square, [box]);
+    }
+  }
+  touches(box, x, y) {
+    return squaresOf(box, x, y).some((square) => touches(box, this.#squares.get(square) ?? [], x, y));
+  }
+};
+var Crowd = class {
+  #squares = /* @__PURE__ */ new Map();
+  #asked = 0;
+  /** @param {[number, number]} spot the place itself, from which its box stays the same while the map grows */
+  add([x, y], [left, top, right, bottom], from) {
+    const sign = { x, y, box: [left - x, top - y, right - x, bottom - y], from, asked: 0 };
+    for (const square of squaresOf([left, top, right, bottom])) {
+      if (this.#squares.has(square)) this.#squares.get(square).push(sign);
+      else this.#squares.set(square, [sign]);
+    }
+  }
+  /** How much nearer until this sign stands clear of all more important ones that are there by then. */
+  room([x, y], box, gapX, gapY) {
+    const asked = ++this.#asked;
+    const [left, top, right, bottom] = [box[0] - x - gapX, box[1] - y - gapY, box[2] - x + gapX, box[3] - y + gapY];
+    const apart = (way, before, after) => way > 0 ? before / way : way < 0 ? after / -way : 99;
+    let from = 0;
+    for (const square of squaresOf(box, gapX, gapY)) {
+      for (const other of this.#squares.get(square) ?? []) {
+        if (other.asked === asked) continue;
+        other.asked = asked;
+        const clear = Math.min(
+          apart(x - other.x, other.box[2] - left, right - other.box[0]),
+          apart(y - other.y, other.box[3] - top, bottom - other.box[1])
+        );
+        if (clear > 1 && other.from < clear) from = Math.max(from, clear);
+      }
+    }
+    return from;
+  }
+};
+
+// src/places/markers.js
+var PINS = ".maplibregl-marker";
+var Markers = class {
+  #map;
+  #said;
+  #watch;
+  /** `onChange` hears of markers that come, go or look different while the map stands still. */
+  constructor(map, onChange) {
+    this.#map = map;
+    this.#watch = new MutationObserver(() => {
+      if (!map.isMoving() && this.#said !== String(this.#read())) onChange();
+    });
+    const what = { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] };
+    this.#watch.observe(map.getCanvasContainer(), what);
+  }
+  #read() {
+    const { left, top } = this.#map.getCanvas().getBoundingClientRect();
+    const boxes = [];
+    for (const marker of this.#map.getCanvasContainer().querySelectorAll(PINS)) {
+      for (const each of [marker, ...marker.querySelectorAll(":not(svg *)")]) {
+        const box = each.getBoundingClientRect();
+        const isThere = box.width && box.height;
+        if (isThere) boxes.push([box.left - left, box.top - top, box.right - left, box.bottom - top]);
+      }
+    }
+    return boxes;
+  }
+  /** The room they take now, on the screen. */
+  room() {
+    const boxes = this.#read();
+    this.#said = String(boxes);
+    const room = new Net();
+    for (const box of boxes) room.add(box);
+    return room;
+  }
+  remove() {
+    this.#watch.disconnect();
+  }
+};
+
+// src/places/sight.js
+var Sight = class {
+  constructor(matrix, width, height) {
+    Object.assign(this, { matrix, width, height });
+  }
+  /** How far away a place is from the camera. 0 and less is behind it. */
+  depth(x, y, z = 0) {
+    const m = this.matrix;
+    return m[3] * x + m[7] * y + m[11] * z + m[15];
+  }
+  /** The spot of a place in pixels, or nothing when it is behind the camera. */
+  spot(x, y, z = 0) {
+    const m = this.matrix;
+    const depth2 = this.depth(x, y, z);
+    if (depth2 <= 0) return null;
+    return [
+      ((m[0] * x + m[4] * y + m[8] * z + m[12]) / depth2 + 1) / 2 * this.width,
+      (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / depth2) / 2 * this.height
+    ];
+  }
+  /** The place on the ground behind a spot of the screen, and how far away it is. Nothing in the sky. */
+  ground(left, top) {
+    const m = this.matrix;
+    const [across, up] = [2 * left / this.width - 1, 1 - 2 * top / this.height];
+    const [a, b, c] = [m[0] - across * m[3], m[4] - across * m[7], across * m[15] - m[12]];
+    const [d, e, f] = [m[1] - up * m[3], m[5] - up * m[7], up * m[15] - m[13]];
+    const whole = a * e - b * d;
+    const [x, y] = [(c * e - b * f) / whole, (a * f - c * d) / whole];
+    const depth2 = this.depth(x, y);
+    return depth2 > 0 ? [x, y, depth2] : null;
+  }
+  /** Where the camera stands. */
+  eye() {
+    const m = this.matrix;
+    const rows = [0, 1, 3].map((row) => [m[row], m[4 + row], m[8 + row], -m[12 + row]]);
+    const [p, q, r] = rows;
+    const solve = (i, j, k) => p[i] * (q[j] * r[k] - q[k] * r[j]) - p[j] * (q[i] * r[k] - q[k] * r[i]) + p[k] * (q[i] * r[j] - q[j] * r[i]);
+    const whole = solve(0, 1, 2);
+    return [solve(3, 1, 2) / whole, solve(0, 3, 2) / whole, solve(0, 1, 3) / whole];
+  }
+  /** Whether another matrix shows the same picture. */
+  isLike(other) {
+    return Boolean(other) && this.matrix.every((value, i) => Math.abs(value - other[i]) <= 1e-9 * (1 + Math.abs(value)));
+  }
+};
+
+// src/places/names.js
+var ROOM2 = "place-room";
+var BEYOND = 100;
+var SEEN2 = 40;
+var Names = class {
+  #map;
+  #before;
+  #streets = [];
+  // the layers of their names, and which layer follows each
+  #low = false;
+  #room = "";
+  constructor(map) {
+    this.#map = map;
+    onMissingImage(map, (id) => {
+      const [name, width, height] = id.split("|");
+      if (name !== ROOM2 || map.hasImage(id)) return;
+      const [wide, tall] = [width / 4, height / 4];
+      map.addImage(id, { width: wide, height: tall, data: new Uint8Array(4 * wide * tall) }, { pixelRatio: 0.25 });
+    });
+  }
+  /** Looks at a new style. `before` is the layer of the places. */
+  start(before) {
+    const map = this.#map;
+    const { layers } = map.getStyle();
+    this.#before = before;
+    this.#low = false;
+    this.#room = "";
+    const isFlat = ({ layout = {} }) => !["text", "icon"].some((each) => layout[`${each}-rotation-alignment`] === "viewport");
+    this.#streets = layers.flatMap((layer, i) => {
+      const alongStreets = /^transportation/.test(layer["source-layer"]) && layer.layout?.["symbol-placement"] === "line";
+      return layer.type === "symbol" && alongStreets && isFlat(layer) ? [[layer.id, layers[i + 1]?.id]] : [];
+    });
+    if (!map.getSource(ROOM2)) map.addSource(ROOM2, SOURCE);
+    if (!map.getLayer(ROOM2)) map.addLayer(LAYER3, before);
+  }
+  /** Leaves the map as it was. */
+  remove() {
+    const map = this.#map;
+    this.#lift();
+    if (map.getLayer(ROOM2)) map.removeLayer(ROOM2);
+    if (map.getSource(ROOM2)) map.removeSource(ROOM2);
+  }
+  /** Puts the names of the streets under the houses while the map is tilted, and above them again. */
+  sort() {
+    const map = this.#map;
+    const down = isTilted(map) && Boolean(map.getLayer(LAYER2));
+    if (!down) return this.#lift();
+    const order = map.getLayersOrder();
+    const houses = order.indexOf(LAYER2);
+    for (const [id] of this.#streets) if (order.indexOf(id) > houses) map.moveLayer(id, LAYER2);
+    this.#low = true;
+  }
+  #lift() {
+    const map = this.#map;
+    if (!this.#low) return;
+    this.#low = false;
+    for (const [id, next] of [...this.#streets].reverse()) {
+      if (map.getLayer(id)) map.moveLayer(id, map.getLayer(next) ? next : this.#before);
+    }
+    landmarksOf(map)?.order(isTilted(map));
+  }
+  /**
+   * Where the names of the map are now, as boxes: those a sign keeps away from, and those of the streets, which are only
+   * in the way of dots. The library knows them for the moment in which it has placed them, so they move along.
+   *
+   * @param {(x: number, y: number) => boolean} isBare whether no house stands before a spot of the ground
+   */
+  boxes(sight, isBare) {
+    const placement = this.#map.style?.placement;
+    const index = placement?.collisionIndex;
+    const { boxKeys, bboxes, circles } = index?.grid ?? {};
+    const matrix = matrixOf(index);
+    const [fixed, loose] = [[], []];
+    if (!boxKeys || !bboxes || !circles || !matrix) return { fixed, loose };
+    const then = new Sight(matrix, sight.width, sight.height);
+    const still = sight.isLike(matrix);
+    const move = (x, y) => {
+      if (still) return [x, y];
+      const place = then.ground(x, y);
+      return place && sight.spot(place[0], place[1]);
+    };
+    const streets = new Set(this.#streets.map(([id]) => id));
+    const known2 = /* @__PURE__ */ new Map();
+    const isStreet = (key) => {
+      if (!known2.has(key)) {
+        const { featureIndex, bucketIndex } = placement.retainedQueryData?.[key] ?? {};
+        known2.set(key, Boolean(featureIndex?.bucketLayerIDs?.[bucketIndex]?.some((id) => streets.has(id))));
+      }
+      return known2.get(key);
+    };
+    boxKeys.forEach((key, i) => {
+      if ((key?.overlapMode ?? "never") !== "never" || isStreet(key?.bucketInstanceId)) return;
+      const [left, top, right, bottom] = [0, 1, 2, 3].map((side) => bboxes[4 * i + side] - BEYOND);
+      const middle2 = move((left + right) / 2, (top + bottom) / 2);
+      if (middle2) fixed.push(around(middle2, (right - left) / 2, (bottom - top) / 2));
+    });
+    for (let i = 0; i + 2 < circles.length; i += 3) {
+      const middle2 = move(circles[i] - BEYOND, circles[i + 1] - BEYOND);
+      const radius = circles[i + 2] * 0.8;
+      if (middle2 && isBare(...middle2)) loose.push(around(middle2, radius, radius));
+    }
+    return { fixed, loose };
+  }
+  /**
+   * Keeps the names of streets away from the signs: under each lies an empty picture of its size. The map draws pictures
+   * smaller the farther away they are, so these are larger by as much.
+   */
+  keepRoom(boxes, sight, middle2) {
+    const source = this.#map.getSource(ROOM2);
+    if (!source) return;
+    const size2 = 512 * 2 ** this.#map.getZoom();
+    const features = [];
+    const key = [];
+    for (const [left, top, right, bottom] of boxes) {
+      const place = sight.ground((left + right) / 2, (top + bottom) / 2);
+      if (!place || place[2] > SEEN2 * middle2) continue;
+      const [x, y, depth2] = place;
+      const [wide, tall] = [8 * Math.round((right - left) / 8), 4 * Math.round((bottom - top) / 4)];
+      const scale = 1 / clamp(0.5 + 0.5 * middle2 / depth2, 0.5, 4);
+      key.push([Math.round(x * size2 / 5), Math.round(y * size2 / 5), wide, tall, scale.toFixed(1)].join(" "));
+      const coordinates = [x * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / RADIAN];
+      features.push({
+        type: "Feature",
+        properties: { icon: `${ROOM2}|${wide}|${tall}`, scale },
+        geometry: { type: "Point", coordinates }
+      });
+    }
+    const room = key.sort().join();
+    if (room === this.#room) return;
+    this.#room = room;
+    source.setData({ type: "FeatureCollection", features });
+  }
+};
+var SOURCE = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
+var LAYER3 = {
+  id: ROOM2,
+  type: "symbol",
+  source: ROOM2,
+  layout: {
+    "icon-image": ["get", "icon"],
+    "icon-size": ["get", "scale"],
+    "icon-overlap": "cooperative",
+    "icon-padding": 1
+  }
+};
+function keepNames(style2, before) {
+  style2.sources[ROOM2] = SOURCE;
+  const at = style2.layers.findIndex(({ id }) => id === before);
+  style2.layers.splice(at, 0, LAYER3);
+}
+var around = ([x, y], wide, tall) => [x - wide, y - tall, x + wide, y + tall];
+function matrixOf(index) {
+  try {
+    return index.projectedCamera?.mercatorMatrix ?? index.transform.getProjectionDataForCustomLayer(false).mainMatrix;
+  } catch {
+    return null;
+  }
+}
+
+// src/places/pictures.js
+var RIM = 2.5;
+var DOT = { disc: 2.6, whole: 4.2 };
+var LETTERS = 12;
+var LINE2 = 13;
+var WIDEST = 114;
+var LINES = 3;
+var FULL = 2 * Math.PI;
+var PAPER = {
+  light: { halo: [255, 255, 255], strong: 0.8, icon: () => "#fff", shadow: "rgba(60,50,30,.3)" },
+  dark: {
+    ...{ halo: [24, 31, 46], strong: 0.84, shadow: "rgba(0,0,0,.34)" },
+    icon: (color) => `color-mix(in srgb, ${color} 24%, #120c08)`
+  }
+};
+var rgba = (color, alpha) => `rgba(${[...color, alpha]})`;
+var font = (size2) => `bold ${size2}px -apple-system, system-ui, Roboto, sans-serif`;
+function canvas(wide, tall, ratio2) {
+  const node = document.createElement("canvas");
+  node.width = Math.ceil(wide * ratio2);
+  node.height = Math.ceil(tall * ratio2);
+  Object.assign(node, { wide, tall });
+  const pen = node.getContext("2d");
+  pen.scale(ratio2, ratio2);
+  return pen;
+}
+function circle(pen, radius, fill) {
+  const middle2 = pen.canvas.wide / 2;
+  pen.fillStyle = fill;
+  pen.beginPath();
+  pen.arc(middle2, middle2, radius, 0, FULL);
+  pen.fill();
+}
+function disc2(pen, radius, whole, color, paper, ratio2) {
+  pen.save();
+  pen.shadowColor = paper.shadow;
+  pen.shadowBlur = radius * 0.28 * ratio2;
+  pen.shadowOffsetY = radius * 0.1 * ratio2;
+  circle(pen, whole - 0.3, "#000");
+  pen.restore();
+  pen.globalCompositeOperation = "destination-out";
+  circle(pen, whole, "#000");
+  pen.globalCompositeOperation = "source-over";
+  circle(pen, whole, rgba(paper.halo, paper.strong));
+  const middle2 = pen.canvas.wide / 2;
+  const shine = pen.createLinearGradient(0, middle2 - radius, 0, middle2 + radius);
+  shine.addColorStop(0, `color-mix(in srgb, ${color} 78%, #fff3cf)`);
+  shine.addColorStop(1, color);
+  circle(pen, radius, shine);
+}
+function drawSign({ shape, paint }, radius, paper, ratio2) {
+  const pen = canvas(34, 34, ratio2);
+  disc2(pen, radius, radius + RIM, paint, paper, ratio2);
+  if (SHAPES[shape]) {
+    pen.fillStyle = paper.icon(paint);
+    pen.translate(17 - 0.61 * radius, 17 - 0.61 * radius);
+    pen.scale(0.0813 * radius, 0.0813 * radius);
+    pen.fill(new Path2D(SHAPES[shape]));
+  } else circle(pen, 0.32 * radius, paper.icon(paint));
+  return Object.assign(pen.canvas, { size: radius });
+}
+function drawDot(paint, paper, ratio2) {
+  const pen = canvas(13, 13, ratio2);
+  disc2(pen, DOT.disc, DOT.whole, paint, paper, ratio2);
+  return pen.canvas;
+}
+function drawName({ rows, wide }, ink, onLeft, size2, paper, ratio2) {
+  const scale = size2 / LETTERS;
+  const [width, height] = [wide * scale + 8, rows.length * LINE2 * scale + 8];
+  const write3 = (pen2, how) => {
+    pen2.font = font(size2);
+    pen2.textAlign = onLeft ? "right" : "left";
+    rows.forEach((row, i) => pen2[how](row, onLeft ? width - 4 : 4, 4 + (LINE2 * i + 10.6) * scale));
+  };
+  const edge = canvas(width, height, ratio2);
+  Object.assign(edge, { lineJoin: "round", lineWidth: 4.4, strokeStyle: rgba(paper.halo, 1) });
+  write3(edge, "strokeText");
+  const pen = canvas(width, height, ratio2);
+  pen.save();
+  pen.globalAlpha = paper.strong;
+  pen.shadowColor = paper.shadow;
+  pen.shadowBlur = 2.4 * ratio2;
+  pen.shadowOffsetY = 1.1 * ratio2;
+  pen.drawImage(edge.canvas, 0, 0, width, height);
+  pen.restore();
+  pen.fillStyle = ink;
+  write3(pen, "fillText");
+  return Object.assign(pen.canvas, { size: size2 });
+}
+var ruler;
+var widths = /* @__PURE__ */ new Map();
+function widthOf(word) {
+  if (!widths.has(word)) {
+    if (!ruler) {
+      ruler = canvas(1, 1, 1);
+      ruler.font = font(LETTERS);
+    }
+    if (widths.size > 8e3) widths.clear();
+    widths.set(word, ruler.measureText(word).width);
+  }
+  return widths.get(word);
+}
+var lineWidth = (words) => words.reduce((sum, word) => sum + widthOf(word), 0) + (words.length - 1) * widthOf(" ");
+function balanced(words, count) {
+  let best;
+  const cut = (from, left, lines) => {
+    if (!left) {
+      if (from < words.length) return;
+      const wide = Math.max(...lines.map(lineWidth));
+      if (!best || wide < best.wide) best = { wide, lines };
+      return;
+    }
+    for (let to = from + 1; to <= words.length - left + 1; to++) cut(to, left - 1, [...lines, words.slice(from, to)]);
+  };
+  cut(0, count, []);
+  return best;
+}
+function filled(words) {
+  const lines = [[]];
+  for (const word of words) {
+    const line = lines.at(-1);
+    if (!line.length || lineWidth([...line, word]) <= WIDEST) line.push(word);
+    else if (lines.length < LINES) lines.push([word]);
+    else {
+      line.push("\u2026");
+      break;
+    }
+  }
+  return lines;
+}
+function linesOf(name) {
+  const words = name.split(/\s+/);
+  let lines = [words];
+  if (lineWidth(words) > WIDEST && words.length > 1) {
+    let best;
+    for (let count = 2; count <= Math.min(LINES, words.length) && words.length < 12; count++) {
+      best = balanced(words, count);
+      if (best.wide <= WIDEST) break;
+    }
+    lines = best?.lines ?? filled(words);
+  }
+  return { rows: lines.map((line) => line.join(" ")), wide: Math.ceil(Math.max(...lines.map(lineWidth))) };
+}
+var KEPT2 = 3e6;
+var AT_ONCE = 5;
+var Pictures = class {
+  /** Counts how often all began anew. */
+  era = 0;
+  /** Whether something is still to be drawn. */
+  open = false;
+  #all = /* @__PURE__ */ new Map();
+  #size = 0;
+  #left = 0;
+  #paper;
+  #ratio;
+  /** All pictures anew: in other colours, or for another screen. */
+  use({ theme, ratio: ratio2 }) {
+    this.#paper = PAPER[theme] ?? PAPER.light;
+    this.#ratio = ratio2;
+    this.#all.clear();
+    this.#size = 0;
+    this.era++;
+  }
+  /** Before each frame. */
+  begin() {
+    this.#left = AT_ONCE;
+    this.open = false;
+  }
+  dot = ({ paint }) => this.#get(`dot|${paint}`, () => drawDot(paint, this.#paper, this.#ratio));
+  sign = (look, radius) => this.#get(`sign|${look.shape}|${look.paint}|${radius}`, () => drawSign(look, radius, this.#paper, this.#ratio));
+  name(place, onLeft, size2) {
+    const left = onLeft && place.lines.rows.length > 1;
+    return this.#get(
+      `name|${place.look.name}|${place.look.ink}|${left}|${size2}`,
+      () => drawName(place.lines, place.look.ink, left, size2, this.#paper, this.#ratio)
+    );
+  }
+  /** Nothing when this frame has drawn enough: then the next one goes on. */
+  #get(key, draw) {
+    const there = this.#all.get(key);
+    if (there) return there;
+    if (this.#left-- <= 0) {
+      this.open = true;
+      return null;
+    }
+    const picture = draw();
+    this.#all.set(key, picture);
+    this.#size += picture.width * picture.height;
+    if (this.#size > KEPT2) this.#tidy();
+    return picture;
+  }
+  /** The oldest go first. */
+  #tidy() {
+    for (const [key, { width, height }] of this.#all) {
+      if (this.#size <= 0.7 * KEPT2) break;
+      this.#all.delete(key);
+      this.#size -= width * height;
+    }
+  }
+};
+
+// src/places/paint.js
+var DOTTED = 1;
+var SIGN = 2;
+var NAME2 = 5.2;
+var [COME, GO, FOLLOW] = [250, 200, 90];
+var towards = (value, goal, step) => Math.abs(goal - value) < 0.01 ? goal : value + (goal - value) * (1 - Math.exp(-step / FOLLOW));
+var Painter = class {
+  /** Radius of the disc of a sign and size of its letters: where they go, and where they are. */
+  disc = 0;
+  letters = 0;
+  #disc = 0;
+  #letters = 0;
+  #canvas = document.createElement("canvas");
+  #pictures = new Pictures();
+  #pen = this.#canvas.getContext("2d");
+  #signs = /* @__PURE__ */ new Map();
+  // the last picture of each kind of sign
+  #theme;
+  #ratio;
+  #risen = 0;
+  #last = 0;
+  constructor(map) {
+    this.#canvas.className = "place-signs";
+    this.#canvas.style.cssText = "position:absolute;left:0;top:0;pointer-events:none";
+    map.getCanvas().after(this.#canvas);
+  }
+  remove() {
+    this.#canvas.remove();
+  }
+  use(theme) {
+    this.#theme = theme;
+    this.#ratio = void 0;
+  }
+  /**
+   * One frame.
+   *
+   * @param {Set} places those to draw. Who has faded out goes from here
+   * @param sight the camera
+   * @param {{ ratio: number, still: boolean, risen: number, animate: boolean }} now
+   * @returns whether something is still on its way
+   */
+  paint(places, sight, { ratio: ratio2, still, risen: risen2, animate }) {
+    const now = performance.now();
+    const step = animate ? clamp(now - this.#last, 0, 60) : Infinity;
+    const come = step / COME;
+    const go = step / GO;
+    this.#last = now;
+    this.#fit(sight, ratio2);
+    const pictures = this.#pictures;
+    pictures.begin();
+    this.#disc = this.#disc ? towards(this.#disc, this.disc, step) : this.disc;
+    this.#letters = this.#letters ? towards(this.#letters, this.letters, step) : this.letters;
+    this.#risen = places.size ? towards(this.#risen, risen2, step) : risen2;
+    let busy = this.#disc !== this.disc || this.#letters !== this.letters || this.#risen !== risen2;
+    const [dots, signs] = [[], []];
+    for (const place of places) {
+      const { look } = place;
+      const isNew = place.size < 1 || place.name < 1 || place.alpha < 1;
+      if (place.is === SIGN && look && isNew && !this.#isDrawn(place, still)) {
+        busy = true;
+        if (!place.alpha) continue;
+        place.size = Math.max(0, place.size - come);
+        place.name = Math.max(0, place.name - come);
+      }
+      if (!place.alpha && place.is) {
+        place.size = place.name = place.is === SIGN ? 1 : 0;
+        place.before = void 0;
+        place.drawn = place.height;
+      }
+      place.alpha = clamp(place.alpha + (place.is ? come : -go), 0, 1);
+      if (place.is === SIGN) {
+        place.size = Math.min(1, place.size + come);
+        place.name = Math.min(1, place.name + come);
+      } else if (place.is === DOTTED) {
+        place.name = 0;
+        place.before = void 0;
+        place.size = Math.max(0, place.size - go);
+      }
+      if (place.before && (place.before.name -= go) <= 0) place.before = void 0;
+      place.drawn = towards(place.drawn, place.height, step);
+      if (!place.alpha) {
+        places.delete(place);
+        place.said = void 0;
+        continue;
+      }
+      if (!look) continue;
+      const grows = place.is === SIGN ? place.size < 1 || place.name < 1 : place.size > 0;
+      if (place.alpha < 1 || place.before || place.is && grows || place.drawn !== place.height) busy = true;
+      const spot = sight.spot(place.x, place.y, place.drawn * this.#risen * place.square.unit);
+      place.pixel = spot;
+      if (!spot || spot[0] < -140 || spot[0] > sight.width + 140 || spot[1] < -30 || spot[1] > sight.height + 30)
+        continue;
+      if (place.size > 0) signs.push(place);
+      else dots.push(place);
+    }
+    const pen = this.#pen;
+    const near = still ? (value) => Math.round(value * ratio2) / ratio2 : (value) => value;
+    const put = (picture, x, y, scale = 1) => {
+      if (!picture) return;
+      const [wide, tall] = [picture.wide * scale, picture.tall * scale];
+      pen.drawImage(picture, near(x - wide / 2), near(y - tall / 2), wide, tall);
+    };
+    for (const { alpha, look, pixel } of dots) {
+      pen.globalAlpha = ease(alpha);
+      put(pictures.dot(look), ...pixel);
+    }
+    signs.sort((a, b) => a.pixel[1] - b.pixel[1]);
+    for (const place of signs) {
+      const { look, size: size2, side, pixel: spot, before } = place;
+      const [x, y] = spot;
+      const alpha = ease(place.alpha);
+      const grown = ease(size2);
+      const radius = DOT.whole + (this.#disc + RIM - DOT.whole) * grown;
+      if (grown < 1) {
+        pen.globalAlpha = alpha;
+        put(pictures.dot(look), x, y, radius / DOT.whole);
+      }
+      const sign = this.#sign(look, still);
+      pen.globalAlpha = alpha * grown;
+      put(sign, x, y, sign ? radius / (sign.size + RIM) : 1);
+      const write3 = (onLeft, strength) => {
+        const name = strength > 0 && this.#name(place, onLeft, still);
+        if (!name) return;
+        const scale = this.#letters / name.size;
+        const away = this.#disc + NAME2;
+        const left = onLeft ? x - away - place.lines.wide * this.#letters / LETTERS : x + away;
+        pen.globalAlpha = alpha * ease(strength);
+        const [wide, tall] = [name.wide * scale, name.tall * scale];
+        pen.drawImage(name, near(left - 4 * scale), near(y - tall / 2), wide, tall);
+      };
+      if (before) write3(before.side, before.name);
+      write3(side, place.name);
+    }
+    pen.globalAlpha = 1;
+    return busy || pictures.open;
+  }
+  /** What a sign covers, when it stands at a spot: [left, top, right, bottom]. */
+  boxOf({ lines }, onLeft, [x, y]) {
+    const scale = this.letters / LETTERS;
+    const rim = this.disc + RIM;
+    const long = this.disc + NAME2 + lines.wide * scale;
+    const half = Math.max(rim, lines.rows.length * LINE2 * scale / 2 + 1);
+    return onLeft ? [x - long, y - half, x + rim, y + half] : [x - rim, y - half, x + long, y + half];
+  }
+  #fit({ width, height }, ratio2) {
+    const canvas2 = this.#canvas;
+    const [wide, tall] = [Math.round(width * ratio2), Math.round(height * ratio2)];
+    if (this.#ratio !== ratio2) {
+      this.#ratio = ratio2;
+      this.#signs.clear();
+      this.#pictures.use({ theme: this.#theme, ratio: ratio2 });
+    }
+    if (canvas2.width !== wide || canvas2.height !== tall) {
+      Object.assign(canvas2, { width: wide, height: tall });
+      canvas2.style.width = `${width}px`;
+      canvas2.style.height = `${height}px`;
+    } else {
+      this.#pen.setTransform(1, 0, 0, 1, 0, 0);
+      this.#pen.clearRect(0, 0, wide, tall);
+    }
+    this.#pen.setTransform(ratio2, 0, 0, ratio2, 0, 0);
+    this.#pen.imageSmoothingQuality = "high";
+  }
+  #isDrawn = (place, still) => Boolean(this.#pictures.dot(place.look) && this.#sign(place.look, still) && this.#name(place, place.side, still));
+  // While the map moves, the pictures at hand serve, a little larger or smaller. Once it rests each is drawn in its size.
+  #sign(look, still) {
+    const key = `${look.shape}|${look.paint}`;
+    const old = this.#signs.get(key);
+    if (old && (old.size === this.disc || !still)) return old;
+    const sign = this.#pictures.sign(look, this.disc);
+    if (sign) this.#signs.set(key, sign);
+    return sign ?? old;
+  }
+  #name(place, onLeft, still) {
+    const { era } = this.#pictures;
+    const { said } = place;
+    const old = said?.era === era && said.onLeft === onLeft && said.text === place.look.name ? said.picture : void 0;
+    if (old && (old.size === this.letters || !still)) return old;
+    const picture = this.#pictures.name(place, onLeft, this.letters);
+    if (picture) place.said = { picture, onLeft, era, text: place.look.name };
+    return picture ?? old;
+  }
+};
+
+// src/places/reader.js
+function makeReader() {
+  const CELLS2 = 512;
+  const LEVELS = [13, 14, 15, 16, 17, 18, 22];
+  const BLOCKS = 48;
+  const DOOR = 5;
+  const TWIN = 45;
+  const OPEN = "park garden dog_park pitch stadium golf beach swimming_pool attraction castle monument historic railway";
+  const isOpen = ({ class: kind }) => OPEN.split(" ").includes(kind);
+  const compare = {
+    "==": (a, b) => a === b,
+    "!=": (a, b) => a !== b,
+    "<": (a, b) => a < b,
+    "<=": (a, b) => a <= b,
+    ">": (a, b) => a > b,
+    ">=": (a, b) => a >= b
+  };
+  const text = (value) => value === null || value === void 0 ? "" : String(value);
+  function say(expression, tags, zoom, known2 = {}) {
+    if (!Array.isArray(expression)) return expression;
+    const [name, ...rest] = expression;
+    const [first, second, third] = rest;
+    const value = (part) => say(part, tags, zoom, known2);
+    if (compare[name]) return compare[name](value(first), value(second));
+    switch (name) {
+      case "literal":
+        return first;
+      case "get":
+        return tags[value(first)];
+      case "has":
+        return tags[value(first)] !== void 0;
+      case "zoom":
+        return zoom;
+      case "let": {
+        const more = { ...known2 };
+        for (let i = 0; i + 1 < rest.length; i += 2) more[rest[i]] = say(rest[i + 1], tags, zoom, more);
+        return say(rest[rest.length - 1], tags, zoom, more);
+      }
+      case "var":
+        return known2[first];
+      case "!":
+        return !value(first);
+      case "all":
+        return rest.every(value);
+      case "any":
+        return rest.some(value);
+      case "coalesce":
+        for (const part of rest) {
+          const found = value(part);
+          if (found !== null && found !== void 0) return found;
+        }
+        return null;
+      case "case":
+        for (let i = 0; i + 1 < rest.length; i += 2) if (value(rest[i])) return value(rest[i + 1]);
+        return value(rest[rest.length - 1]);
+      case "match": {
+        const wanted = value(first);
+        for (let i = 1; i + 1 < rest.length; i += 2) {
+          const label = rest[i];
+          if (Array.isArray(label) ? label.includes(wanted) : label === wanted) return value(rest[i + 1]);
+        }
+        return value(rest[rest.length - 1]);
+      }
+      case "step": {
+        const at = value(first);
+        let found = second;
+        for (let i = 2; i < rest.length; i += 2) if (at >= rest[i]) found = rest[i + 1];
+        return value(found);
+      }
+      case "in":
+        return Boolean(value(second)?.includes?.(value(first)));
+      case "+":
+        return rest.reduce((sum, part) => sum + Number(value(part) ?? 0), 0);
+      case "*":
+        return rest.reduce((all2, part) => all2 * Number(value(part) ?? 0), 1);
+      case "-":
+        return rest.length > 1 ? value(first) - value(second) : -value(first);
+      case "/":
+        return value(first) / value(second);
+      case "to-number":
+        return Number(value(first));
+      case "to-string":
+        return text(value(first));
+      case "concat":
+        return rest.map((part) => text(value(part))).join("");
+      case "format":
+        return rest.map((part) => part && typeof part === "object" && !Array.isArray(part) ? "" : text(value(part))).join("");
+      case "upcase":
+        return text(value(first)).toUpperCase();
+      case "downcase":
+        return text(value(first)).toLowerCase();
+      case "split":
+        return text(value(first)).split(value(second));
+      case "join":
+        return value(first).join(value(second));
+      case "slice":
+        return value(first).slice(value(second), third === void 0 ? void 0 : value(third));
+      default:
+        throw new Error(`"${name}" in the layer of the places`);
+    }
+  }
+  function clothe({ filter, name, order, color, icon }, tags) {
+    const from = LEVELS.find((zoom) => say(filter, tags, zoom));
+    if (from === void 0) return null;
+    const last3 = LEVELS[LEVELS.length - 1];
+    const said = text(say(name, tags, last3)).trim();
+    if (!said) return null;
+    const [, shape, paint] = text(say(icon, tags, last3)).split("|");
+    return { from, name: said, order: Number(say(order, tags, last3)) || 0, ink: say(color, tags, last3), shape, paint };
+  }
+  const letters = new TextDecoder();
+  function eachObject(bytes, wanted, found) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const written2 = (from, to) => letters.decode(bytes.subarray(from, to));
+    const signed2 = (value) => value >> 1 ^ -(value & 1);
+    let at = 0;
+    const number2 = () => {
+      let value = 0;
+      let place = 1;
+      let byte;
+      do {
+        byte = bytes[at++];
+        value += (byte & 127) * place;
+        place *= 128;
+      } while (byte > 127);
+      return value;
+    };
+    const end = () => {
+      const size2 = number2();
+      return at + size2;
+    };
+    const skip = (kind) => {
+      if (kind === 0) number2();
+      else if (kind === 2) at = end();
+      else at += kind === 1 ? 8 : 4;
+    };
+    const valueUpTo = (to) => {
+      let value;
+      while (at < to) {
+        const field = number2() >> 3;
+        if (field === 1) {
+          const last3 = end();
+          value = written2(at, last3);
+          at = last3;
+        } else if (field === 2) {
+          value = view.getFloat32(at, true);
+          at += 4;
+        } else if (field === 3) {
+          value = view.getFloat64(at, true);
+          at += 8;
+        } else {
+          value = number2();
+          if (field === 6) value = signed2(value);
+          if (field === 7) value = Boolean(value);
+        }
+      }
+      return value;
+    };
+    const ringsOf2 = ([from, to], extent) => {
+      const rings = [];
+      let ring;
+      let x = 0;
+      let y = 0;
+      at = from;
+      while (at < to) {
+        const command = number2();
+        const kind = command & 7;
+        if (kind === 7) continue;
+        for (let left = command >> 3; left > 0; left--) {
+          x += signed2(number2());
+          y += signed2(number2());
+          if (kind === 1) rings.push(ring = []);
+          ring.push(x / extent, y / extent);
+        }
+      }
+      return rings;
+    };
+    const object = ([from, to], { keys, values, extent }) => {
+      const tags = {};
+      let type;
+      let id;
+      let shape = [0, 0];
+      at = from;
+      while (at < to) {
+        const tag = number2();
+        if (tag === 8) id = number2();
+        else if (tag === 24) type = number2();
+        else if (tag === 18) {
+          for (const last3 = end(); at < last3; ) {
+            const key = keys[number2()];
+            tags[key] = values[number2()];
+          }
+        } else if (tag === 34) {
+          const last3 = end();
+          shape = [at, last3];
+          at = last3;
+        } else skip(tag & 7);
+      }
+      found(tags, type, ringsOf2(shape, extent), id);
+    };
+    const layer = (to) => {
+      const all2 = { keys: [], values: [], extent: 4096 };
+      const objects = [];
+      let name;
+      while (at < to) {
+        const tag = number2();
+        const field = tag >> 3;
+        if (field === 5) all2.extent = number2();
+        else if ((tag & 7) !== 2) skip(tag & 7);
+        else {
+          const last3 = end();
+          if (field === 1) name = written2(at, last3);
+          if (field === 1 && name !== wanted) break;
+          if (field === 2) objects.push([at, last3]);
+          if (field === 3) all2.keys.push(written2(at, last3));
+          if (field === 4) all2.values.push(valueUpTo(last3));
+          at = last3;
+        }
+      }
+      if (name === wanted) for (const each of objects) object(each, all2);
+      at = to;
+    };
+    while (at < bytes.length) {
+      const tag = number2();
+      if (tag === 26) layer(end());
+      else skip(tag & 7);
+    }
+  }
+  function holds2(rings, x, y) {
+    let inside = false;
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+        const [ay, by] = [ring[i + 1], ring[j + 1]];
+        if (ay > y !== by > y && x < (ring[j] - ring[i]) * (y - ay) / (by - ay) + ring[i]) inside = !inside;
+      }
+    }
+    return inside;
+  }
+  function areaOf2(ring) {
+    let area2 = 0;
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      area2 += ring[j] * ring[i + 1] - ring[i] * ring[j + 1];
+    }
+    return area2 / 2;
+  }
+  function boxOf2(ring) {
+    let [west, north, east, south] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < ring.length; i += 2) {
+      west = Math.min(west, ring[i]);
+      east = Math.max(east, ring[i]);
+      north = Math.min(north, ring[i + 1]);
+      south = Math.max(south, ring[i + 1]);
+    }
+    return [west, north, east, south];
+  }
+  function eachCell(rings, visit) {
+    const [, north, , south] = boxOf2(rings[0]);
+    const last3 = Math.min(CELLS2 - 1, Math.floor(south * CELLS2 - 0.5));
+    for (let row = Math.max(0, Math.ceil(north * CELLS2 - 0.5)); row <= last3; row++) {
+      const y = (row + 0.5) / CELLS2;
+      const walls = [];
+      for (const ring of rings) {
+        for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+          const [ay, by] = [ring[i + 1], ring[j + 1]];
+          if (ay > y !== by > y) walls.push((ring[j] - ring[i]) * (y - ay) / (by - ay) + ring[i]);
+        }
+      }
+      walls.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < walls.length; i += 2) {
+        const to = Math.min(CELLS2 - 1, Math.floor(walls[i + 1] * CELLS2 - 0.5));
+        for (let column = Math.max(0, Math.ceil(walls[i] * CELLS2 - 0.5)); column <= to; column++) {
+          visit(row * CELLS2 + column);
+        }
+      }
+    }
+  }
+  function nearestWall(ring, x, y, most, further) {
+    let found;
+    let best = most;
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const [ax, ay] = [ring[j], ring[j + 1]];
+      const [dx, dy] = [ring[i] - ax, ring[i + 1] - ay];
+      const along = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      const [wx, wy] = [ax + dx * along, ay + dy * along];
+      const away = Math.hypot(x - wx, y - wy);
+      if (away >= best) continue;
+      best = away;
+      const more = (away + further) / (away || 1);
+      found = [x + (wx - x) * more, y + (wy - y) * more, away];
+    }
+    return found;
+  }
+  function blocks() {
+    const all2 = /* @__PURE__ */ new Map();
+    const line = (value) => Math.floor(value * BLOCKS);
+    return {
+      add(x, y, thing) {
+        const key = line(x) * 1e3 + line(y);
+        if (all2.has(key)) all2.get(key).push(thing);
+        else all2.set(key, [thing]);
+      },
+      near([west, north, east, south]) {
+        const found = [];
+        for (let x = line(west); x <= line(east); x++) {
+          for (let y = line(north); y <= line(south); y++) found.push(...all2.get(x * 1e3 + y) ?? []);
+        }
+        return found;
+      }
+    };
+  }
+  function eachHouse(bytes, gone, found) {
+    const give = (tags, rings) => {
+      const box = boxOf2(rings[0]);
+      const isGone = ([x, y]) => x > box[0] && x < box[2] && y > box[1] && y < box[3] && holds2(rings, x, y);
+      if (!gone.some(isGone)) found(tags, rings, box);
+    };
+    eachObject(bytes, "building", (tags, type, rings) => {
+      if (type !== 3) return;
+      let turn = 0;
+      let house;
+      for (const ring of rings) {
+        const way = Math.sign(areaOf2(ring));
+        turn ||= way;
+        if (house && way !== turn) house.push(ring);
+        else {
+          if (house) give(tags, house);
+          house = [ring];
+        }
+      }
+      if (house) give(tags, house);
+    });
+  }
+  function moveToTowers(bytes, gone, places, metres) {
+    const shops = blocks();
+    const parts = blocks();
+    const outlines = [];
+    for (const place of places) shops.add(place.x, place.y, place);
+    eachHouse(bytes, gone, (tags, rings, box) => {
+      const area2 = Math.abs(areaOf2(rings[0]));
+      if (tags.hide_3d) return void outlines.push({ rings, box, area: area2 });
+      if ((tags.render_height ?? 0) < 45) return;
+      const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+      parts.add(x, y, { ring: rings[0], x, y, area: area2, height: tags.render_height });
+    });
+    for (const { rings, box, area: area2 } of outlines) {
+      const inside = shops.near(box).filter(({ x, y }) => holds2(rings, x, y));
+      if (!inside.length) continue;
+      const towers = parts.near(box).filter((part) => part.area > 0.08 * area2 && holds2([rings[0]], part.x, part.y));
+      if (!towers.length) continue;
+      const highest = towers.reduce((a, b) => b.height > a.height ? b : a);
+      for (const place of inside) {
+        const isUp = ({ ring, height }) => height > 0.7 * highest.height && holds2([ring], place.x, place.y);
+        if (holds2([highest.ring], place.x, place.y) || towers.some(isUp)) continue;
+        const wall = nearestWall(highest.ring, place.x, place.y, 9, 3 / metres);
+        if (wall) [place.x, place.y] = wall;
+      }
+    }
+  }
+  function roofs(bytes, spots, open, metres, gone) {
+    const count = spots.length / 2;
+    const heights2 = new Float32Array(count);
+    const places = Float32Array.from(spots);
+    const field = new Uint16Array(CELLS2 * CELLS2);
+    const reach = DOOR / metres;
+    const nearest = new Float32Array(count).fill(reach);
+    const steps = /* @__PURE__ */ new Map();
+    const shops = blocks();
+    for (let i = 0; i < count; i++) shops.add(spots[2 * i], spots[2 * i + 1], i);
+    const build = ({ render_height: height = 5 }, rings, [west, north, east, south]) => {
+      const tenths = Math.min(65535, Math.round(height * 10));
+      eachCell(rings, (cell) => {
+        if (field[cell] < tenths) field[cell] = tenths;
+      });
+      const around2 = [west - reach, north - reach, east + reach, south + reach];
+      for (const i of shops.near(around2)) {
+        const [x, y] = [spots[2 * i], spots[2 * i + 1]];
+        if (x < around2[0] || x > around2[2] || y < around2[1] || y > around2[3]) continue;
+        if (holds2(rings, x, y)) heights2[i] = Math.max(heights2[i], height);
+        else if (!open[i] && !heights2[i]) {
+          const wall = nearestWall(rings[0], x, y, nearest[i], 1 / metres);
+          if (!wall) continue;
+          nearest[i] = wall[2];
+          steps.set(i, [wall[0], wall[1], height]);
+        }
+      }
+    };
+    const outlines = [];
+    eachHouse(bytes, gone, (tags, ...house) => {
+      if (tags.hide_3d) outlines.push([tags, ...house]);
+      else build(tags, ...house);
+    });
+    const hasParts = ([, rings, [west, north, east, south]]) => {
+      const step = Math.min(Math.max(east - west, south - north) / 5, 0.01);
+      let [all2, built] = [0, 0];
+      for (let x = west + step / 2; x < Math.min(east, 1); x += step) {
+        for (let y = north + step / 2; y < Math.min(south, 1); y += step) {
+          if (x < 0 || y < 0 || !holds2(rings, x, y)) continue;
+          all2++;
+          if (field[Math.floor(y * CELLS2) * CELLS2 + Math.floor(x * CELLS2)]) built++;
+        }
+      }
+      return built >= all2 / 2;
+    };
+    for (const house of outlines.filter((each) => !hasParts(each))) build(...house);
+    for (const [i, [x, y, height]] of steps) {
+      if (heights2[i]) continue;
+      heights2[i] = height;
+      places.set([x, y], 2 * i);
+    }
+    return { heights: heights2, places, field, tallest: field.reduce((a, b) => Math.max(a, b), 0) / 10 };
+  }
+  function square(bytes, { layer, words, look, metres, gone }) {
+    const list = [];
+    eachObject(bytes, layer, (all2, type, [spot], id) => {
+      if (type !== 1 || !spot) return;
+      const [x, y] = spot;
+      if (x < 0 || y < 0 || x >= 1 || y >= 1) return;
+      const tags = Object.fromEntries(words.filter((word) => all2[word] !== void 0).map((word) => [word, all2[word]]));
+      list.push({ id, tags, x, y, spot, look: clothe(look, tags) });
+    });
+    const named = /* @__PURE__ */ new Map();
+    for (const place of list) {
+      const { name } = place.tags;
+      const other = named.get(name);
+      place.twin = Boolean(name && other && Math.hypot(other.x - place.x, other.y - place.y) * metres < TWIN);
+      if (name && !place.twin) named.set(name, place);
+    }
+    moveToTowers(bytes, gone, list, metres);
+    const spots = Float32Array.from(list.flatMap(({ x, y }) => [x, y]));
+    const open = Uint8Array.from(list, ({ tags }) => isOpen(tags) ? 1 : 0);
+    return { list, spots, open, ...roofs(bytes, spots, open, metres, gone) };
+  }
+  return { square, roofs, clothe, eachCell };
+}
+
+// src/places/worker.js
+var reader;
+var readHere = () => reader ??= makeReader();
+var worker;
+var last2 = 0;
+var waiting = /* @__PURE__ */ new Map();
+function start() {
+  const text = `const reader = (${makeReader})()
+    onmessage = ({ data: [id, what, args] }) => {
+      try {
+        const result = reader[what](...args)
+        postMessage([id, result], [result.field.buffer])
+      } catch {
+        postMessage([id])
+      }
+    }`;
+  const address = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+  const made = new Worker(address);
+  URL.revokeObjectURL(address);
+  made.onmessage = ({ data: [id, result] }) => {
+    const { done, here } = waiting.get(id) ?? {};
+    if (!waiting.delete(id)) return;
+    if (result) done(result);
+    else here();
+  };
+  made.onerror = () => {
+    worker = null;
+    for (const { here } of waiting.values()) here();
+    waiting.clear();
+  };
+  return made;
+}
+function read2(what, ...args) {
+  return new Promise((done, failed) => {
+    const here = () => {
+      try {
+        done(readHere()[what](...args));
+      } catch (error) {
+        failed(error);
+      }
+    };
+    try {
+      if (worker === void 0) worker = start();
+    } catch {
+      worker = null;
+    }
+    if (!worker) return here();
+    waiting.set(++last2, { done, here });
+    worker.postMessage([last2, what, args]);
+  });
+}
+
+// src/places/squares.js
+var ZOOM = 14;
+var WORLD = 2 ** ZOOM;
+var CELLS = 512;
+var MOST2 = 36;
+var PAUSES2 = [400, 1200, 3600];
+var MODEL = 0.05;
+var FARTHEST2 = 1500;
+var average = (value) => Array.isArray(value) ? value.reduce((a, b) => a + b, 0) / value.length : value;
+var Squares = class {
+  /** Metres of the tallest thing around here. */
+  tallest = 0;
+  /** How many tiles are on their way. */
+  busy = 0;
+  #map;
+  #all = /* @__PURE__ */ new Map();
+  #failed = -Infinity;
+  #changed;
+  #turn = 0;
+  constructor(map, changed) {
+    this.#map = map;
+    this.#changed = changed;
+  }
+  [Symbol.iterator]() {
+    return this.#all.values();
+  }
+  /** `source`: the vector source, `layer`: the places in it, `words`: what to keep of each, `look`: what the style says. */
+  use(wanted) {
+    Object.assign(this, wanted);
+  }
+  clear() {
+    this.#turn++;
+    this.#all.clear();
+  }
+  has = ([x, y]) => Boolean(this.#all.get(`${x}/${y}`)?.spots);
+  /** Asks for the squares in sight, the nearest first, and lets go of those left behind. */
+  want(list, now) {
+    for (const [x, y] of list) {
+      const square = this.#all.get(`${x}/${y}`);
+      if (square) square.used = now;
+      else if (now - this.#failed > 3e3) this.#ask(x, y);
+    }
+    const left = [...this.#all.values()].filter(({ spots, used }) => spots && now - used > 2e3);
+    left.sort((a, b) => a.used - b.used);
+    for (const { key } of left.slice(0, Math.max(0, this.#all.size - MOST2))) this.#all.delete(key);
+    this.tallest = Math.max(0, ...[...this].map(({ tallest }) => tallest));
+  }
+  async #ask(x, y) {
+    const { tiles } = this.source;
+    if (!tiles) return;
+    const key = `${x}/${y}`;
+    const turn = this.#turn;
+    const latitude = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / WORLD)));
+    const metres = EARTH * Math.cos(latitude) / WORLD;
+    const square = { key, x, y, metres, unit: 1 / (metres * WORLD), places: [], tallest: 0, used: performance.now() };
+    this.#all.set(key, square);
+    this.busy++;
+    try {
+      const { layer, words, look } = this;
+      const [bytes, gone] = await Promise.all([this.#fetch(x, y), this.#gone(square)]);
+      const { list, ...found } = await read2("square", bytes, { layer, words, look, metres, gone });
+      if (turn !== this.#turn) return;
+      square.places = list.map(({ id, tags, spot, look: own, twin }) => ({
+        ...{ id, tags, spot, twin, square, look: look === this.look ? own : void 0 },
+        ...{ is: 0, alpha: 0, size: 0, name: 0, side: 0 }
+      }));
+      this.#stand(square, found);
+      Object.assign(square, { spots: found.spots, open: found.open });
+    } catch (error) {
+      if (turn !== this.#turn) return;
+      this.#all.delete(key);
+      this.#failed = performance.now();
+      setTimeout(this.#changed, 3100);
+      console.warn(`humanlike-maps: no places for ${key}: ${error.message}`);
+    } finally {
+      this.busy--;
+      this.#changed();
+    }
+  }
+  async #fetch(x, y) {
+    const row = this.source.scheme === "tms" ? WORLD - 1 - y : y;
+    for (let turn = 0; ; turn++) {
+      try {
+        return await fetchTile(this.#map, this.source, [ZOOM, x, row], AbortSignal.timeout?.(15e3));
+      } catch (error) {
+        if (turn === PAUSES2.length) throw error;
+        await new Promise((go) => setTimeout(go, PAUSES2[turn]));
+      }
+    }
+  }
+  /** A spot in each house of a square that a landmark stands in for. */
+  async #gone({ x, y }) {
+    const { points } = await replacedHouses(this.#map);
+    const near = ([a, b]) => a > -0.1 && a < 1.1 && b > -0.1 && b < 1.1;
+    return points.map((point) => [point[0] * WORLD - x, point[1] * WORLD - y]).filter(near);
+  }
+  /** Other landmarks than before stand in for other houses. */
+  async again() {
+    const turn = this.#turn;
+    await Promise.all(
+      [...this].map(async (square) => {
+        const { spots, open, metres } = square;
+        if (!spots) return;
+        this.busy++;
+        try {
+          const [bytes, gone] = await Promise.all([this.#fetch(square.x, square.y), this.#gone(square)]);
+          const found = await read2("roofs", bytes, spots, open, metres, gone);
+          if (turn === this.#turn) this.#stand(square, found);
+        } catch {
+        } finally {
+          this.busy--;
+          this.#changed();
+        }
+      })
+    );
+  }
+  #stand(square, { heights: heights2, places, field, tallest }) {
+    Object.assign(square, { field, tallest, landmarks: /* @__PURE__ */ new Set() });
+    square.places.forEach((place, i) => {
+      place.x = (square.x + places[2 * i]) / WORLD;
+      place.y = (square.y + places[2 * i + 1]) / WORLD;
+      place.height = heights2[i];
+      if (!place.alpha) place.drawn = heights2[i];
+    });
+  }
+  /**
+   * Landmarks are models of their own, none of the houses in the tiles. Once they are there they count as houses, and
+   * places inside stand on their roof.
+   */
+  addLandmarks(landmarks) {
+    for (const { id, x, y, height, unit, model } of landmarks) {
+      if (!model?.parts) continue;
+      for (const square of this) {
+        if (!square.field || square.landmarks.has(id)) continue;
+        square.landmarks.add(id);
+        const metre2 = unit * WORLD;
+        const [left, top] = [x * WORLD - square.x, y * WORLD - square.y];
+        const [west, south, wide, high] = model.area;
+        const [from, to] = [left + west * metre2, left + (west + wide) * metre2];
+        const [upper, lower] = [top - south * metre2, top - (south + high) * metre2];
+        if (Math.max(from, to) < 0 || Math.min(from, to) > 1) continue;
+        if (Math.max(upper, lower) < 0 || Math.min(upper, lower) > 1) continue;
+        this.#raise(square, height, model.parts, ([east, north]) => [
+          left + east * MODEL * metre2,
+          top - north * MODEL * metre2
+        ]);
+      }
+    }
+  }
+  #raise(square, height, parts, place) {
+    const { field } = square;
+    const under = /* @__PURE__ */ new Set();
+    for (const [, tops, ...rings] of parts) {
+      const tenths = Math.round(average(tops) * MODEL * 10);
+      if (!(tenths > 0)) continue;
+      const own = rings.map((ring) => {
+        const moved2 = new Array(ring.length);
+        for (let i = 0; i < ring.length; i += 2) [moved2[i], moved2[i + 1]] = place([ring[i], ring[i + 1]]);
+        return moved2;
+      });
+      readHere().eachCell(own, (cell) => {
+        if (field[cell] >= tenths) return;
+        field[cell] = tenths;
+        under.add(cell);
+      });
+    }
+    if (!under.size) return;
+    square.tallest = Math.max(square.tallest, height);
+    this.tallest = Math.max(this.tallest, height);
+    for (const each of square.places) {
+      const [column, row] = [each.x * WORLD - square.x, each.y * WORLD - square.y];
+      const cell = Math.floor(row * CELLS) * CELLS + Math.floor(column * CELLS);
+      if (!under.has(cell)) continue;
+      each.height = field[cell] / 10;
+      if (!each.alpha) each.drawn = each.height;
+    }
+  }
+  /**
+   * Whether something taller stands between a place and the eye: one walks along the line, cell by cell.
+   *
+   * @param {{ x: number, y: number, height: number }} place
+   * @param {[number, number, number]} eye
+   * @param {number} risen how much of their height the houses have, from 0 to 1
+   * @param {number} more metres that a place may be lower
+   */
+  hides({ x, y, height }, eye, risen2, more = 0) {
+    const whole = CELLS * WORLD;
+    const [fromX, fromY] = [x * whole, y * whole];
+    const [wayX, wayY] = [eye[0] * whole - fromX, eye[1] * whole - fromY];
+    const way = Math.hypot(wayX, wayY);
+    if (way < 2) return false;
+    const unit = 1 / (EARTH * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * y)))));
+    const start2 = height * risen2 + 1 + more;
+    const slope = (eye[2] / unit - start2) / way;
+    const end = Math.min(way, (this.tallest * risen2 - start2) / slope, FARTHEST2);
+    const [stepX, stepY] = [wayX / way, wayY / way];
+    let [column, row] = [-1, -1];
+    let field;
+    for (let step = 1.6; step < end; step++) {
+      const [cellX, cellY] = [Math.floor(fromX + stepX * step), Math.floor(fromY + stepY * step)];
+      if (cellX >> 9 !== column || cellY >> 9 !== row) {
+        column = cellX >> 9;
+        row = cellY >> 9;
+        field = this.#all.get(`${column}/${row}`)?.field;
+      }
+      if (field && field[(cellY & 511) * CELLS + (cellX & 511)] / 10 * risen2 > start2 + slope * step) return true;
+    }
+    return false;
+  }
+};
+function whereIs({ square, spot: [x, y] }) {
+  const [east, south] = [(square.x + x) / WORLD, (square.y + y) / WORLD];
+  return [east * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * south))) / RADIAN];
+}
+
+// src/places/index.js
+var DISCS = [8.06, 8.31, 8.56, 9.81, 10.19];
+var GROWTH = [0.887, 0.918, 0.948, 1];
+var DOTS_FROM = 16.05;
+var FARTHEST3 = 14.6;
+var SPACE = { above: [18, 12], tilted: [5, 3.5], less: [4, 3] };
+var LASTING = 2;
+var EARLIER = 1.5;
+var EDGES = { above: [400, 250, 250], tilted: [160, 16, 100] };
+var AGAIN = 250;
+var REST = 100;
+var PATIENCE = 1500;
+var LATE = 6e3;
+var CAMERA = "place-signs";
+var HIDDEN = 24;
+var DEFAULTS2 = { layer: "place-pins", theme: void 0, animate: true, onClick: void 0 };
+var KEPT3 = ["class", "subclass", "name", "name:en", "name:latin", "name:nonlatin"];
+var onMap4 = /* @__PURE__ */ new WeakMap();
+var canShow = (map) => Boolean(map.getLayersOrder && map.getPixelRatio && map.getProjection && map.setLayerZoomRange);
+function addPlaces(map, options) {
+  const there = onMap4.get(map);
+  if (there) return options ? there.update(options) : there;
+  const places = new Places(map, options);
+  onMap4.set(map, places);
+  return places;
+}
+var keepPlaces = (map, style2) => onMap4.get(map)?.keep(style2);
+var Places = class {
+  #map;
+  #options;
+  #names;
+  #painter;
+  #squares;
+  #live = /* @__PURE__ */ new Set();
+  // the places one sees, with those that fade out
+  #events = [];
+  #forget;
+  #markers;
+  #frame = 0;
+  #layer;
+  // what the style says about the places
+  #from;
+  // the zoom level of that layer
+  #sight;
+  // the camera of the last frame
+  #decidedFor;
+  // the matrix, and the names of the map, of the last decision
+  #placement;
+  #round = 0;
+  #decided = -Infinity;
+  #movedAt = 0;
+  #waiting;
+  // since when there is nothing to see yet
+  #roomed = -Infinity;
+  #dirty = true;
+  #fading = false;
+  constructor(map, options) {
+    this.#map = map;
+    this.#options = { ...DEFAULTS2, ...options };
+    if (!canShow(map)) return;
+    this.#names = new Names(map);
+    this.#painter = new Painter(map);
+    this.#squares = new Squares(map, () => this.#wake());
+    this.#listen();
+    this.#start();
+  }
+  /** Changes some options, for example `{ theme: 'dark' }`. */
+  update(options) {
+    Object.assign(this.#options, options);
+    if (this.#painter) this.#start();
+    return this;
+  }
+  /** Gives the map its own pins back. */
+  remove() {
+    onMap4.delete(this.#map);
+    this.#stop();
+    if (!this.#painter || !styleReady(this.#map)) return;
+    this.#names.remove();
+    this.#give();
+  }
+  /** The places one sees now: `sign` says who carries a sign, `point` where it is on the screen. */
+  visible() {
+    const { width = 0, height = 0 } = this.#sight ?? {};
+    const isInside = ({ is, look, pixel }) => is && look && pixel?.[0] > 0 && pixel[1] > 0 && pixel[0] < width && pixel[1] < height;
+    return [...this.#live].filter(isInside).map(told);
+  }
+  /** The place at a spot of the screen, or nothing. `reach` is how many pixels beside it still count. */
+  at(point, reach = 4) {
+    const [x, y] = Array.isArray(point) ? point : [point.x, point.y];
+    const covers = (place) => {
+      if (!place.is || !place.pixel || !place.look) return false;
+      const half = DOT.whole;
+      const [left, top] = place.pixel;
+      const dot = [left - half, top - half, left + half, top + half];
+      return touches(
+        [x, y, x, y],
+        [place.is === SIGN ? this.#painter.boxOf(place, place.side, place.pixel) : dot],
+        reach,
+        reach
+      );
+    };
+    const found = [...this.#live].filter(covers);
+    const away = ({ is, pixel }) => is === SIGN ? 0 : 1 + Math.hypot(pixel[0] - x, pixel[1] - y);
+    found.sort((a, b) => away(a) - away(b));
+    return found.length ? told(found[0]) : null;
+  }
+  /** Resolves once all places in sight are there and stand still. */
+  async settled() {
+    if (!this.#layer) return;
+    this.#map.triggerRepaint();
+    for (let quiet = 0; quiet < 5; ) {
+      await new Promise((go) => setTimeout(go, 60));
+      quiet = this.#squares.busy || this.#dirty || this.#fading ? 0 : quiet + 1;
+      if (!this.#layer || !onMap4.has(this.#map)) return;
+    }
+  }
+  // -------------------------------------------------------------------------------------------------------------------
+  // The layer of the style
+  keep(style2) {
+    const { layer } = this.#options;
+    const pins = style2.layers.find(({ id }) => id === layer);
+    if (!this.#layer || !pins) return;
+    this.#from = pins.minzoom ?? 0;
+    Object.assign(pins, { minzoom: HIDDEN, maxzoom: HIDDEN });
+    keepNames(style2, layer);
+  }
+  /** All places are in the tiles of zoom 14. On a map with hills the houses would stand higher than we think. */
+  #fits() {
+    const map = this.#map;
+    const layer = map.getLayer(this.#options.layer);
+    const source = layer?.type === "symbol" && map.getSource(layer.source);
+    return source?.type === "vector" && source.maxzoom === ZOOM && !map.getTerrain?.();
+  }
+  /** Takes the layer over, or looks at it again. */
+  #start() {
+    const map = this.#map;
+    if (!this.#events.length || !styleReady(map)) return;
+    if (!this.#fits()) {
+      if (this.#layer) {
+        this.#names.remove();
+        this.#give();
+      }
+      this.#layer = void 0;
+      return this.#wake();
+    }
+    const { layers, metadata } = map.getStyle();
+    const layer = layers.find(({ id }) => id === this.#options.layer);
+    if (layer.minzoom !== HIDDEN) {
+      this.#from = layer.minzoom ?? 0;
+      map.setLayerZoomRange(layer.id, HIDDEN, HIDDEN);
+    }
+    this.#layer = layer.id;
+    if (!map.getLayer(CAMERA)) map.addLayer(this.#camera, layer.id);
+    this.#names.start(layer.id);
+    this.#squares.use({ source: map.getSource(layer.source), layer: layer["source-layer"] });
+    const theme = this.#options.theme ?? metadata?.["humanlike-maps"]?.theme ?? "light";
+    this.#read(theme);
+    this.#wake();
+  }
+  /** The names, colours and pictures the style wants for the places. */
+  #read(theme) {
+    const map = this.#map;
+    const id = this.#layer;
+    const layout = (name) => map.getLayoutProperty(id, name);
+    const look = {
+      filter: map.getFilter(id) ?? true,
+      name: layout("text-field"),
+      icon: layout("icon-image"),
+      order: layout("symbol-sort-key") ?? 0,
+      color: map.getPaintProperty(id, "text-color") ?? "#333333"
+    };
+    this.#squares.shown = layout("visibility") !== "none";
+    const key = JSON.stringify([look, theme]);
+    if (key === this.#squares.key) return;
+    const words = [.../* @__PURE__ */ new Set([...KEPT3, ...wordsIn(Object.values(look))])];
+    if (words.some((word) => !this.#squares.words?.includes(word))) this.#squares.clear();
+    this.#squares.use({ key, look, words, theme });
+    this.#painter.use(theme);
+    for (const { places } of this.#squares) for (const place of places) place.look = void 0;
+    for (const place of this.#live) this.#dress(place);
+  }
+  /** The layer shows its pins again. */
+  #give() {
+    const map = this.#map;
+    if (map.getLayer(CAMERA)) map.removeLayer(CAMERA);
+    if (map.getLayer(this.#layer)) map.setLayerZoomRange(this.#layer, this.#from, HIDDEN);
+  }
+  /** A layer that draws nothing: it is told the camera of every frame. */
+  #camera = {
+    id: CAMERA,
+    type: "custom",
+    render: (_, args) => {
+      const matrix = args.defaultProjectionData?.mainMatrix ?? args;
+      const { clientWidth, clientHeight } = this.#map.getCanvas();
+      this.#sight = new Sight(Array.from(matrix), clientWidth, clientHeight);
+    }
+  };
+  #listen() {
+    const map = this.#map;
+    const on = (name, listener) => {
+      this.#events.push([name, listener]);
+      map.on(name, listener);
+    };
+    const look = () => {
+      if (map.style && this.#fits() !== Boolean(this.#layer && map.getLayer(CAMERA))) this.#start();
+    };
+    on("style.load", () => this.#start());
+    on("styledata", look);
+    on("sourcedata", ({ sourceDataType }) => sourceDataType === "metadata" && queueMicrotask(look));
+    on("terrain", () => this.#start());
+    on("render", () => this.#sight && this.#draw(true));
+    on("click", (event) => {
+      const place = this.#options.onClick && this.at(event.point);
+      if (place) this.#options.onClick(place, event);
+    });
+    let isOver = false;
+    on("mousemove", ({ point }) => {
+      if (!this.#options.onClick || map.isMoving()) return;
+      const isNow = Boolean(this.at(point, 0));
+      if (isNow !== isOver) map.getCanvas().style.cursor = isNow ? "pointer" : "";
+      isOver = isNow;
+    });
+    on("remove", () => this.#stop());
+    this.#forget = onReplacedHouses(map, () => this.#squares.again());
+    this.#markers = new Markers(map, () => this.#wake());
+  }
+  #stop() {
+    for (const [name, listener] of this.#events) this.#map.off(name, listener);
+    this.#events = [];
+    this.#forget?.();
+    this.#markers?.remove();
+    cancelAnimationFrame(this.#frame);
+    this.#painter?.remove();
+    this.#squares?.clear();
+    this.#live.clear();
+  }
+  // -------------------------------------------------------------------------------------------------------------------
+  // Frame by frame
+  #wake() {
+    this.#dirty = true;
+    if (this.#events.length) this.#map.triggerRepaint();
+  }
+  #draw(isMapFrame) {
+    const map = this.#map;
+    const now = performance.now();
+    const { placement } = map.style ?? {};
+    if (isMapFrame && (!this.#sight.isLike(this.#decidedFor) || this.#placement !== placement)) this.#dirty = true;
+    if (this.#dirty && now - this.#decided >= AGAIN) this.#decide(now);
+    this.#fading = this.#painter.paint(this.#live, this.#sight, {
+      ratio: map.getPixelRatio(),
+      still: !map.isMoving(),
+      risen: this.#risen(),
+      animate: this.#options.animate !== false
+    });
+    if ((this.#fading || this.#dirty) && !this.#frame) this.#frame = requestAnimationFrame(this.#between);
+  }
+  /** Between two pictures of the map fades go on, and the last decision after a movement is made. */
+  #between = () => {
+    this.#frame = 0;
+    if (this.#map.style) this.#draw(false);
+  };
+  /** How much of their height the houses have. */
+  #risen() {
+    return risen(this.#map) > 0 ? clamp((this.#map.getZoom() - HOUSES_FROM) / 0.3, 0, 1) : 0;
+  }
+  #dress(place) {
+    const { look } = this.#squares;
+    place.look = readHere().clothe(look, place.tags);
+    place.lines = place.look && this.#live.has(place) ? linesOf(place.look.name) : void 0;
+    return place.look;
+  }
+  // -------------------------------------------------------------------------------------------------------------------
+  // Who carries a sign, who is a dot, who is not there
+  #decide(now) {
+    const map = this.#map;
+    const sight = this.#sight;
+    if (!styleReady(map) || !map.getLayersOrder().length) return void (this.#decided = now - AGAIN + 60);
+    if (!sight.isLike(this.#decidedFor)) this.#movedAt = now;
+    this.#decided = now;
+    this.#decidedFor = sight.matrix;
+    this.#placement = map.style?.placement;
+    this.#dirty = false;
+    const round = ++this.#round;
+    if (this.#layer) this.#read(this.#squares.theme);
+    if (this.#layer && this.#squares.shown && map.getZoom() >= this.#from) {
+      if (!this.#spread(now, sight, round)) return void (this.#round = round - 1);
+    } else this.#names.keepRoom([]);
+    for (const place of this.#live) if (place.round !== round) place.is = 0;
+  }
+  #spread(now, sight, round) {
+    const map = this.#map;
+    const squares2 = this.#squares;
+    const [zoom, pitch] = [map.getZoom(), map.getPitch()];
+    this.#names.sort();
+    const { lng, lat } = map.getCenter();
+    const middle2 = sight.depth(worldX(lng), worldY(lat));
+    const front = sight.ground(sight.width / 2, sight.height / 2);
+    const seen = front ? zoom - Math.log2(front[2] / middle2) : zoom;
+    const { disc: disc3, letters } = sizesAt(seen, pitch);
+    Object.assign(this.#painter, { disc: disc3, letters });
+    const around2 = squaresAround(sight, middle2 * 2 ** Math.max(0.7, zoom - FARTHEST3));
+    squares2.want(around2, now);
+    const isWhole = tilesLoaded(map) && !squares2.busy && around2.filter(([, , , inside]) => inside).slice(0, 6).every(squares2.has);
+    if (this.#live.size) this.#waiting = void 0;
+    else {
+      this.#waiting ??= now;
+      if (now - this.#waiting < PATIENCE && !isWhole) {
+        this.#decided = now - AGAIN + 60;
+        this.#dirty = true;
+        return false;
+      }
+    }
+    const height = this.#risen();
+    if (height) squares2.addLandmarks(landmarksOf(map)?.standing() ?? []);
+    const isAbove = pitch < 20;
+    const all2 = this.#inReach(sight, { zoom, middle: middle2, height, isAbove, round });
+    const isMoving = map.isMoving();
+    const atRest = !isMoving && now - this.#movedAt > REST;
+    const eye = sight.eye();
+    const isSeen = (place) => {
+      place.seen ??= !height || !squares2.hides(place, eye, height, atRest ? 0 : 1.5 * place.is);
+      return place.seen;
+    };
+    const isBare = (x, y) => {
+      if (!height || pitch < 18) return true;
+      const place = sight.ground(x, y);
+      return Boolean(place) && !squares2.hides({ x: place[0], y: place[1], height: 0 }, eye, height);
+    };
+    const { fixed, loose } = this.#names.boxes(sight, isBare);
+    fixed.push(...landmarksOf(map)?.boxes() ?? []);
+    const near = clamp((pitch - 20) / 40, 0, 1) * (0.5 + 0.5 * clamp(seen - 16, 0, 1));
+    const space = SPACE.above.map((value, i) => value + (SPACE.tilted[i] - value) * near);
+    const own = this.#markers.room();
+    const taken = new Net();
+    const crowd = new Crowd();
+    for (const place of all2) {
+      if (place.zoom < place.look.from - EARLIER || !isSeen(place)) continue;
+      const had = place.is === SIGN && !atRest;
+      const [gapX, gapY] = had ? space.map((value, i) => value - SPACE.less[i]) : space;
+      const [edgeX, edgeY] = had ? [-2, -2] : [3, 2];
+      place.lines ??= linesOf(place.look.name);
+      let best = Infinity;
+      let side;
+      for (const onLeft of had ? [place.side, !place.side] : [false, true]) {
+        const box = this.#painter.boxOf(place, onLeft, place.pixel);
+        if (touches(box, fixed, edgeX, edgeY) || own.touches(box, edgeX, edgeY)) continue;
+        const from = crowd.room(place.plan, this.#painter.boxOf(place, onLeft, place.plan), gapX, gapY);
+        if (from < best) [best, side] = [from, onLeft];
+        if (best <= 1) break;
+      }
+      if (best <= LASTING) crowd.add(place.plan, this.#painter.boxOf(place, side, place.plan), best);
+      if (best > 1) continue;
+      place.next = SIGN;
+      place.turn = side;
+      taken.add(this.#painter.boxOf(place, side, place.pixel));
+    }
+    if (seen >= DOTS_FROM) this.#addDots(all2, { atRest, isSeen, taken, own, fixed, loose });
+    for (const place of all2) {
+      if (place.next && !place.is) this.#live.add(place);
+      if (place.next === SIGN) {
+        if (place.is === SIGN && place.turn !== place.side) {
+          place.before = { side: place.side, name: place.name };
+          place.name = 0;
+        }
+        place.side = place.turn;
+      }
+      place.is = place.next;
+    }
+    if (!isMoving || now - this.#roomed > 600) {
+      this.#roomed = now;
+      this.#names.keepRoom(taken.boxes, sight, middle2);
+    } else this.#dirty = true;
+    if (!atRest || !isWhole && now - this.#movedAt < LATE) this.#dirty = true;
+    return true;
+  }
+  /** The places on the screen and just beyond its edges, the more important ones first. */
+  #inReach(sight, { zoom, middle: middle2, height, isAbove, round }) {
+    const [aside, above, below] = isAbove ? EDGES.above : EDGES.tilted;
+    const all2 = [];
+    for (const { places, unit } of this.#squares) {
+      for (const place of places) {
+        if (place.look === null || place.twin) continue;
+        const { x, y } = place;
+        const spot = sight.spot(x, y, place.height * height * unit);
+        if (!spot || spot[0] < -aside || spot[0] > sight.width + aside) continue;
+        if (spot[1] < -above || spot[1] > sight.height + below) continue;
+        const seenFrom = zoom + Math.log2(middle2 / sight.depth(x, y, place.height * height * unit));
+        if (seenFrom < FARTHEST3 || !(place.look ?? this.#dress(place))) continue;
+        const plan = isAbove && sight.spot(x, y) || spot;
+        Object.assign(place, { pixel: spot, plan, zoom: seenFrom, round, next: 0, seen: void 0 });
+        all2.push(place);
+      }
+    }
+    return all2.sort((a, b) => a.look.order - b.look.order || a.x - b.x);
+  }
+  #addDots(all2, { atRest, isSeen, taken, own, fixed, loose }) {
+    const spots = /* @__PURE__ */ new Set();
+    const isDot = ({ is }) => is === DOTTED;
+    const inOrder2 = atRest ? all2 : [...all2.filter(isDot), ...all2.filter((place) => !isDot(place))];
+    for (const place of inOrder2) {
+      if (place.next || !isSeen(place)) continue;
+      const [x, y] = place.pixel;
+      const spot = [x, y, x, y];
+      if (taken.touches(spot, 3.5, 3) || own.touches(spot, 2, 2)) continue;
+      if (touches(spot, fixed, 1, 1) || touches(spot, loose, 2, 2)) continue;
+      const key = `${Math.round(x / 4)}/${Math.round(y / 4)}`;
+      if (spots.has(key)) continue;
+      spots.add(key);
+      place.next = DOTTED;
+    }
+  }
+};
+function sizesAt(zoom, pitch) {
+  const step = Math.floor(zoom - 0.05 + (pitch > 5 ? 0.08 : 0)) - 14;
+  const at = clamp(zoom - 15, 0, GROWTH.length - 1.001);
+  const [from, to] = GROWTH.slice(Math.floor(at));
+  return {
+    disc: DISCS[clamp(step, 0, DISCS.length - 1)],
+    letters: Math.round(8 * LETTERS * (from + (to - from) * (at % 1))) / 8
+  };
+}
+function squaresAround(sight, reach) {
+  const size2 = 2 ** ZOOM;
+  const all2 = /* @__PURE__ */ new Map();
+  for (let row = 0; row <= 10; row++) {
+    for (let column = -2; column <= 14; column++) {
+      const place = sight.ground(column / 12 * sight.width, row / 8 * sight.height);
+      if (!place || place[2] > reach) continue;
+      const [x, y] = [Math.floor(place[0] * size2), Math.floor(place[1] * size2)];
+      if (y < 0 || y >= size2) continue;
+      const isInside = column >= 0 && column <= 12 && row <= 8;
+      const there = all2.get(`${x}/${y}`);
+      if (there) {
+        there[2] = Math.min(there[2], place[2]);
+        there[3] ||= isInside;
+      } else all2.set(`${x}/${y}`, [(x + size2) % size2, y, place[2], isInside]);
+    }
+  }
+  return [...all2.values()].sort((a, b) => a[2] - b[2]).slice(0, 24);
+}
+function wordsIn(expression) {
+  if (!Array.isArray(expression)) return [];
+  const [name, word] = expression;
+  if ((name === "get" || name === "has") && typeof word === "string") return [word];
+  return expression.flatMap(wordsIn);
+}
+function tilesLoaded(map) {
+  try {
+    return map.areTilesLoaded();
+  } catch {
+    return false;
+  }
+}
+function told(place) {
+  const { id, look, tags, is, pixel } = place;
+  const { class: kind, subclass } = tags;
+  return {
+    id,
+    name: look.name,
+    class: kind,
+    subclass,
+    at: whereIs(place),
+    sign: is === SIGN,
+    point: pixel,
+    properties: tags
+  };
+}
+
 // src/steady.js
 function makeSteady(library) {
   const source = library?.GeoJSONSource?.prototype;
@@ -3229,10 +5271,10 @@ var replace = (text, from, to) => ["join", ["split", text, from], to];
 var replaceAll = (text, pairs2) => pairs2.reduce((done, [from, to]) => replace(done, from, to), text);
 var pairs = (text) => text.split(" ").map((pair) => pair.split("|"));
 var PLAIN_CAPITALS = pairs("\u0386|\u0391 \u0388|\u0395 \u0389|\u0397 \u038A|\u0399 \u038C|\u039F \u038E|\u03A5 \u038F|\u03A9 \u0399\u0308\u0301|\u03AA \u03A5\u0308\u0301|\u03AB");
-var LETTERS = "\u039F\u03A5|OU \u0391\u03A5|AV \u0395\u03A5|EV \u0393\u0393|NG \u0391|A \u0392|V \u0393|G \u0394|D \u0395|E \u0396|Z \u0397|I \u0399|I \u039A|K \u039B|L \u039C|M \u039D|N \u039E|X \u039F|O \u03A0|P \u03A1|R \u03A3|S \u03A4|T \u03A5|Y \u03A6|F \u03A9|O \u03AA|I \u03AB|Y";
-var CAPITALS = pairs(`${LETTERS} \u0398|TH \u03A7|CH \u03A8|PS AVT|AFT EVT|EFT AVS|AFS EVS|EFS AVK|AFK EVK|EFK`);
-var SMALL = pairs(
-  `\u03BF\u03C5|ou \u03BF\u03CD|ou \u03B1\u03C5|av \u03B1\u03CD|av \u03B5\u03C5|ev \u03B5\u03CD|ev \u03B3\u03B3|ng \u03B3\u03C7|nch \u03B8|th \u03C7|ch \u03C8|ps \u03B1|a \u03AC|a \u03B2|v \u03B3|g \u03B4|d \u03B5|e \u03AD|e \u03B6|z \u03B7|i \u03AE|i \u03B9|i \u03AF|i \u03CA|i \u0390|i \u03BA|k \u03BB|l \u03BC|m \u03BD|n \u03BE|x \u03BF|o \u03CC|o \u03C0|p \u03C1|r \u03C3|s \u03C2|s \u03C4|t \u03C5|y \u03CD|y \u03CB|y \u03B0|y \u03C6|f \u03C9|o \u03CE|o \u039F\u03C5|Ou \u039F\u03CD|Ou \u0391\u03C5|Av \u0391\u03CD|Av \u0395\u03C5|Ev \u0395\u03CD|Ev \u0386|A \u0388|E \u0389|I \u038A|I \u038C|O \u038E|Y \u038F|O ${LETTERS} AVT|AFT EVT|EFT`
+var LETTERS2 = "\u039F\u03A5|OU \u0391\u03A5|AV \u0395\u03A5|EV \u0393\u0393|NG \u0391|A \u0392|V \u0393|G \u0394|D \u0395|E \u0396|Z \u0397|I \u0399|I \u039A|K \u039B|L \u039C|M \u039D|N \u039E|X \u039F|O \u03A0|P \u03A1|R \u03A3|S \u03A4|T \u03A5|Y \u03A6|F \u03A9|O \u03AA|I \u03AB|Y";
+var CAPITALS = pairs(`${LETTERS2} \u0398|TH \u03A7|CH \u03A8|PS AVT|AFT EVT|EFT AVS|AFS EVS|EFS AVK|AFK EVK|EFK`);
+var SMALL2 = pairs(
+  `\u03BF\u03C5|ou \u03BF\u03CD|ou \u03B1\u03C5|av \u03B1\u03CD|av \u03B5\u03C5|ev \u03B5\u03CD|ev \u03B3\u03B3|ng \u03B3\u03C7|nch \u03B8|th \u03C7|ch \u03C8|ps \u03B1|a \u03AC|a \u03B2|v \u03B3|g \u03B4|d \u03B5|e \u03AD|e \u03B6|z \u03B7|i \u03AE|i \u03B9|i \u03AF|i \u03CA|i \u0390|i \u03BA|k \u03BB|l \u03BC|m \u03BD|n \u03BE|x \u03BF|o \u03CC|o \u03C0|p \u03C1|r \u03C3|s \u03C2|s \u03C4|t \u03C5|y \u03CD|y \u03CB|y \u03B0|y \u03C6|f \u03C9|o \u03CE|o \u039F\u03C5|Ou \u039F\u03CD|Ou \u0391\u03C5|Av \u0391\u03CD|Av \u0395\u03C5|Ev \u0395\u03CD|Ev \u0386|A \u0388|E \u0389|I \u038A|I \u038C|O \u038E|Y \u038F|O ${LETTERS2} AVT|AFT EVT|EFT`
 );
 var HARD = ["av", "ev", "Av", "Ev"].flatMap(
   (from) => ["t", "s", "k", "f"].map((next) => [from + next, `${from[0]}f${next}`])
@@ -3246,7 +5288,7 @@ function inSmallLetters(text) {
     ["case", ["var", "capitals"], letters.slice(1), letters[1] + letters[2].toLowerCase()]
   ];
   const first = [B, [" \u039C\u03C0", " B"], [" \u03BC\u03C0", " b"], ...["\u0398TH", "\u03A7CH", "\u03A8PS"].map(two)];
-  return ["let", "capitals", ["==", text, ["upcase", text]], spelled(text, first, [...SMALL, ...HARD])];
+  return ["let", "capitals", ["==", text, ["upcase", text]], spelled(text, first, [...SMALL2, ...HARD])];
 }
 var SCRIPTS = Object.fromEntries(
   [
@@ -3535,10 +5577,10 @@ function roads({ colors }) {
     ...layout && { layout },
     paint
   });
-  const widths = colors.widths ?? ROAD_WIDTHS;
+  const widths2 = colors.widths ?? ROAD_WIDTHS;
   const width = (kind, extra = 0) => {
     const at = (px) => HAS_RAMPS.includes(kind) ? ["case", ["==", ["get", "ramp"], 1], px * 0.6 + extra, px + extra] : px + extra;
-    return byZoom2(Object.fromEntries(Object.entries(widths[kind]).map(([zoom, px]) => [zoom, at(px)])));
+    return byZoom2(Object.fromEntries(Object.entries(widths2[kind]).map(([zoom, px]) => [zoom, at(px)])));
   };
   if (colors.path) {
     const paint = {
@@ -3638,7 +5680,7 @@ var PLACES = [
   { classes: ["swimming_pool", "beach"], icon: "swimming", group: "transit" }
 ];
 var MINOR = ["ruins", "viewpoint", "archaeological_site", "wayside_shrine", "clinic", "doctors", "library", "books"];
-function labels({ colors, portable, font, names }, places) {
+function labels({ colors, portable, font: font2, names }, places) {
   const layers = [];
   const ink = colors.text;
   const small = colors.capitals === false;
@@ -3688,7 +5730,7 @@ function labels({ colors, portable, font, names }, places) {
       { maxzoom: 13, filter: ["==", ["geometry-type"], "Point"] },
       {
         "text-field": names.plain,
-        "text-font": quiet ? font.regular : font.italic,
+        "text-font": quiet ? font2.regular : font2.italic,
         "text-size": byZoom2({ 4: 11, 12: 12.5 }),
         "text-letter-spacing": 0.04,
         "text-max-width": 5
@@ -3715,13 +5757,13 @@ function labels({ colors, portable, font, names }, places) {
     );
     if (!quiet) {
       const size2 = small ? { 14: 10.4, 16: 12, 18: 14 } : { 14: 8.4, 16: 10, 18: 12 };
-      const stack2 = small ? font.regular : font.medium;
+      const stack2 = small ? font2.regular : font2.medium;
       street("street-small", 14, ["minor", "service", "track", "path"], stack2, size2, ink.street, { 14: 190, 16: 260 });
     }
     const middle2 = small ? { 13.6: 11, 16: 12.6, 18: 15 } : { 13.6: 9.4, 16: 10.6, 18: 13 };
-    street("street-mid", quiet ? 15 : 13.6, ["secondary", "tertiary"], font.medium, middle2, ink.street, 300);
+    street("street-mid", quiet ? 15 : 13.6, ["secondary", "tertiary"], font2.medium, middle2, ink.street, 300);
     const large = small ? { 12: 10.6, 16: 13.4, 18: 16 } : { 12: 9.8, 16: 11.6, 18: 14 };
-    const stack = small ? font.medium : font.semibold;
+    const stack = small ? font2.medium : font2.semibold;
     street(
       "street-big",
       quiet ? 14 : 12,
@@ -3743,7 +5785,7 @@ function labels({ colors, portable, font, names }, places) {
       },
       {
         "text-field": ["get", "ref"],
-        "text-font": font.bold,
+        "text-font": font2.bold,
         "text-size": 9.5,
         "icon-image": `sign|${image}`,
         "icon-text-fit": "both",
@@ -3759,7 +5801,7 @@ function labels({ colors, portable, font, names }, places) {
     sign("sign-motorway", ["motorway"], colors.signs.motorway);
     sign("sign-road", ["trunk", "primary"], colors.signs.road);
   }
-  if (places && colors.pins) placePins(text, { colors, portable, font, names, halo });
+  if (places && colors.pins) placePins(text, { colors, portable, font: font2, names, halo });
   const districtSize = small ? { 12: 10.5, 14: 12.5, 16: 14 } : { 12: 11.5, 14: 14.5, 16: 16 };
   text(
     "district",
@@ -3771,7 +5813,7 @@ function labels({ colors, portable, font, names }, places) {
     },
     {
       "text-field": colors.districtCaps ? names.withLocal(names.everyday.capitals, names.capitals(names.local)) : names.everyday.title,
-      "text-font": small ? font.medium : font.narrow,
+      "text-font": small ? font2.medium : font2.narrow,
       "text-size": byZoom2(districtSize),
       "text-letter-spacing": colors.districtCaps ? 0.1 : small ? 0.01 : 0.035,
       "text-max-width": 7,
@@ -3785,7 +5827,7 @@ function labels({ colors, portable, font, names }, places) {
     "island",
     "place",
     { minzoom: 8, maxzoom: 15, filter: isClass("island", "islet") },
-    { "text-field": names.plain, "text-font": font.italic, "text-size": 12.5, "text-max-width": 7 },
+    { "text-field": names.plain, "text-font": font2.italic, "text-size": 12.5, "text-max-width": 7 },
     { "text-color": ink.district ?? ink.town, ...halo() }
   );
   text(
@@ -3794,7 +5836,7 @@ function labels({ colors, portable, font, names }, places) {
     { minzoom: quiet ? 13 : 10.5, maxzoom: 15, filter: isClass(...quiet ? ["village"] : ["village", "hamlet"]) },
     {
       "text-field": names.plain,
-      "text-font": font.semibold,
+      "text-font": font2.semibold,
       "text-size": byZoom2({ 10: 11.5, 14: 14 }),
       "text-max-width": 7
     },
@@ -3810,7 +5852,7 @@ function labels({ colors, portable, font, names }, places) {
       "text-field": names.plain,
       "icon-image": byRank(`dot|${ink.city}|ring`, 7, `dot|${ink.city}|full`),
       "icon-size": byZoom2({ 4: 0.8, 8: 1 }),
-      "text-font": font.semibold,
+      "text-font": font2.semibold,
       "text-size": byZoom2(size2),
       ...beside(["bottom-left", "bottom-right", "top-left", "top-right"], 0.22, portable),
       "text-letter-spacing": 0.02,
@@ -3833,7 +5875,7 @@ function labels({ colors, portable, font, names }, places) {
     },
     {
       "text-field": names.plain,
-      "text-font": font.semibold,
+      "text-font": font2.semibold,
       "text-size": byZoom2({ 8: 11.5, 11: byRank(17, 11, 15.5, 13, 13), 13: 18 }),
       "text-max-width": 7,
       "symbol-sort-key": ["get", "rank"],
@@ -3849,7 +5891,7 @@ function labels({ colors, portable, font, names }, places) {
     { minzoom: dots ? 8 : 3.5, maxzoom: 12, filter: isClass("city") },
     {
       "text-field": names.plain,
-      "text-font": font.semibold,
+      "text-font": font2.semibold,
       "text-size": byZoom2({ 4: byRank(14, 4, 12, 8, 10.5), 8: byRank(21, 5, 16, 9, 13), 11: byRank(25, 5, 19, 9, 16) }),
       "text-max-width": 7,
       "symbol-sort-key": ["get", "rank"],
@@ -3863,7 +5905,7 @@ function labels({ colors, portable, font, names }, places) {
     { maxzoom: 6.8, filter: isClass("country") },
     {
       "text-field": ink.country ? names.title : names.plain,
-      "text-font": font.bold,
+      "text-font": font2.bold,
       "text-size": byZoom2({ 2: 10, 6: 14 }),
       "text-max-width": 7,
       ...ink.country && { "text-letter-spacing": 0.08 }
@@ -3881,7 +5923,7 @@ function beside(sides, away, portable) {
     ...portable && { "text-anchor": sides[0], "text-offset": [Number(x.toFixed(3)), Number(y.toFixed(3))] }
   };
 }
-function placePins(text, { colors, portable, font, names, halo }) {
+function placePins(text, { colors, portable, font: font2, names, halo }) {
   const { drop, icon, text: ink } = colors.pins;
   const perClass = (key, rest) => [
     "match",
@@ -3916,7 +5958,7 @@ function placePins(text, { colors, portable, font, names, halo }) {
       "text-field": names.withLocal(names.everyday.plain, names.local),
       "icon-image": ["concat", drop ? "drop|" : "pin|", perClass("icon", "dot"), "|", color(icon)],
       "icon-size": byZoom2(drop ? { 14: 0.86, 17: 1 } : { 14: 0.74, 17: 0.92 }),
-      "text-font": drop ? font.regular : font.bold,
+      "text-font": drop ? font2.regular : font2.bold,
       "text-size": byZoom2(drop ? { 14: 12.6, 17: 14 } : { 14: 10.8, 17: 12 }),
       ...beside(["left", "right"], drop ? 1.02 : 0.92, portable),
       "text-max-width": 8,
@@ -3930,7 +5972,7 @@ function placePins(text, { colors, portable, font, names, halo }) {
 }
 
 // src/map.js
-var DEFAULTS2 = {
+var DEFAULTS3 = {
   look: "cupertino",
   theme: "auto",
   lang: "en",
@@ -3938,7 +5980,9 @@ var DEFAULTS2 = {
   landmarks: void 0,
   // all looks but the minimal one have them
   buildings: true,
-  tiles: void 0
+  tiles: void 0,
+  evenDrag: true
+  // the ground follows the hand as on Apple Maps
 };
 var settingsOf = /* @__PURE__ */ new WeakMap();
 var partsOf = /* @__PURE__ */ new WeakMap();
@@ -3960,9 +6004,10 @@ function createMap(library, options = {}) {
   });
   addIcons(map);
   askAgain(map);
+  if (own.evenDrag ?? DEFAULTS3.evenDrag) evenDrag(map);
   if (rest.trackResize !== false) fillBox(map);
   const canUseDeviceFonts = major > 5 || major === 5 && minor >= 20;
-  const settings = { ...DEFAULTS2, ...own, library, fonts: canUseDeviceFonts ? "device" : "noto" };
+  const settings = { ...DEFAULTS3, ...own, library, fonts: canUseDeviceFonts ? "device" : "noto" };
   settingsOf.set(map, settings);
   partsOf.set(map, /* @__PURE__ */ new Map());
   apply(map, settings);
@@ -3980,8 +6025,8 @@ function fillBox(map) {
   const first = new ResizeObserver(() => {
     if (!box.clientWidth || !box.clientHeight) return;
     first.disconnect();
-    const canvas = map.getCanvas();
-    if (canvas.clientWidth !== box.clientWidth || canvas.clientHeight !== box.clientHeight) map.resize();
+    const canvas2 = map.getCanvas();
+    if (canvas2.clientWidth !== box.clientWidth || canvas2.clientHeight !== box.clientHeight) map.resize();
   });
   first.observe(box);
   map.on("remove", () => first.disconnect());
@@ -3997,7 +6042,8 @@ async function apply(map, settings) {
   const next = style(look, { theme, lang, places, tiles, fonts, sprite: false });
   const { osm, hills } = next.sources;
   if (hills) hills.attribution = `${osm.attribution} ${hills.attribution}`;
-  const letters = lettersOfPage(typeof look === "string" ? looks[look][theme] : look);
+  const colors = typeof look === "string" ? looks[look][theme] : look;
+  const letters = lettersOfPage(colors);
   if (letters) {
     const turn = settings.turn = (settings.turn ?? 0) + 1;
     await letters;
@@ -4005,7 +6051,9 @@ async function apply(map, settings) {
   }
   toggle(map, addLandmarks, landmarks ?? look !== "minimal");
   toggle(map, addBuildings, buildings && { library: settings.library, ...buildings });
+  toggle(map, addPlaces, (places === "signs" || places.as === "signs") && !colors.pins?.drop && places);
   keepBuildings(map, next);
+  keepPlaces(map, next);
   map.setStyle(next, {
     diff: fonts === "device" && styleReady(map),
     // newer versions change only what differs, without a flash
@@ -4013,9 +6061,9 @@ async function apply(map, settings) {
     // our own looks are known to be right, and the check takes time at every start
   });
 }
-function lettersOfPage({ font = [] }) {
+function lettersOfPage({ font: font2 = [] }) {
   const fonts = globalThis.document?.fonts;
-  const wanted = font.flatMap((family) => [400, 500, 600, 700].map((weight) => `${weight} 16px "${family}"`));
+  const wanted = font2.flatMap((family) => [400, 500, 600, 700].map((weight) => `${weight} 16px "${family}"`));
   const missing = wanted.filter((each) => fonts && !fonts.check(each));
   if (!missing.length) return null;
   const patience = new Promise((done) => setTimeout(done, 3e3));
@@ -4031,7 +6079,7 @@ var deviceTheme = () => globalThis.matchMedia?.("(prefers-color-scheme: dark)").
 function split(options) {
   const own = {};
   const rest = {};
-  for (const [key, value] of Object.entries(options)) (key in DEFAULTS2 ? own : rest)[key] = value;
+  for (const [key, value] of Object.entries(options)) (key in DEFAULTS3 ? own : rest)[key] = value;
   return [own, rest];
 }
 var versionOf = (MapClass) => String(MapClass.prototype.version ?? "0.0").split(".").map(Number);
@@ -4039,7 +6087,9 @@ export {
   addBuildings,
   addIcons,
   addLandmarks,
+  addPlaces,
   createMap,
+  evenDrag,
   looks,
   setLook,
   style

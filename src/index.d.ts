@@ -21,14 +21,22 @@ export interface LookOptions {
   theme?: Theme | 'auto'
   /** Language of the names: 'en', 'local' for those people use there, or a code such as 'de'. Default: 'en'. */
   lang?: string
-  /** Pins of restaurants, museums, stations and so on. Default: true. */
-  places?: boolean
+  /**
+   * Restaurants, museums, stations and so on: as the pins of the look, or as 'signs' and dots that stand on the roofs,
+   * for looks with round pins in MapLibre GL JS 5 and newer. Default: true, the pins.
+   */
+  places?: boolean | 'pins' | 'signs' | ({ as: 'signs' } & Omit<PlaceOptions, 'layer' | 'theme'>)
   /** Badges and 3D models of famous places. Default: true, false for the minimal look. */
   landmarks?: boolean | LandmarkOptions
   /** Houses that rise when the map is tilted. Default: true. */
   buildings?: boolean | BuildingOptions
   /** Other vector tiles in the OpenMapTiles schema: their TileJSON, or an address with `{z}/{x}/{y}`. Default: OpenFreeMap. */
   tiles?: string
+  /**
+   * The ground follows the hand evenly on a tilted map and glides on, as on Apple Maps. `false` for MapLibre's own way.
+   * Only `createMap` reads it. Default: true.
+   */
+  evenDrag?: boolean
 }
 
 /**
@@ -157,6 +165,57 @@ export interface Landmarks {
 
 /** Puts the landmarks on a map. Called again for the same map, it gives them back and changes the named options. */
 export function addLandmarks(map: AnyMap, options?: LandmarkOptions): Landmarks
+
+export interface PlaceOptions {
+  /** The layer of the style that holds the places. Default: 'place-pins', as in the looks of this package. */
+  layer?: string
+  /** Default: the theme of the style. */
+  theme?: Theme
+  /** Called when a sign or a dot is clicked. */
+  onClick?: (place: Place, event: any) => void
+  /** `false` lets signs and dots come and go at once. Default: true. */
+  animate?: boolean
+}
+
+export interface Place {
+  /** Its number in the tiles. */
+  id?: number
+  /** As the map writes it. */
+  name: string
+  /** What it is, in the words of OpenMapTiles: 'cafe', 'shop' and so on. */
+  class?: string
+  subclass?: string
+  /** Longitude and latitude. */
+  at: [number, number]
+  /** Whether it carries a sign now, or is a dot. */
+  sign: boolean
+  /** Where it is on the screen. */
+  point: [number, number]
+  /** What the tiles say about it, such as its names. */
+  properties: Record<string, any>
+}
+
+export interface Places {
+  /** The signs and dots one sees now. */
+  visible(): Place[]
+  /** The place at a spot of the screen. `reach` is how many pixels beside it still count, 4 when you say nothing. */
+  at(point: { x: number; y: number } | [number, number], reach?: number): Place | null
+  update(options: PlaceOptions): Places
+  /** Resolves once all signs and dots in sight are there and stand still. */
+  settled(): Promise<void>
+  /** Gives the map its own pins back. */
+  remove(): void
+}
+
+/**
+ * Shows the places of a map as signs and dots that stand on the roofs. It takes over a layer of the style with pictures
+ * named like `pin|cafe|#f58220`, in MapLibre GL JS 5 and newer. Called again for the same map, it gives them back and
+ * changes the named options.
+ */
+export function addPlaces(map: AnyMap, options?: PlaceOptions): Places
+
+/** Lets a map follow the hand as Apple Maps does. `createMap` does it by itself. For MapLibre GL JS 5 and newer. */
+export function evenDrag(map: AnyMap): void
 
 /** One value, or a list of zoom levels with the value at each, blended in between: `{ 10: '#fff', 14: '#eee' }`. */
 export type ByZoom<T> = T | Record<number, T>

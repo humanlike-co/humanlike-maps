@@ -45,22 +45,28 @@ function answer({ url }, how) {
 
 async function read(url, signal) {
   const [id, z, x, y] = url.split('/').slice(-4).map(Number)
-  const nothing = new ArrayBuffer(0)
-  if (!known.has(id)) return nothing
-  const { map, tiles, scheme, leftOut } = known.get(id)
+  if (!known.has(id)) return new ArrayBuffer(0)
+  const { map, leftOut, ...source } = known.get(id)
+  const [tile, points] = await Promise.all([fetchTile(map, source, [z, x, y], signal), leftOut()])
+  if (!tile.length) return new ArrayBuffer(0)
+  const size = 2 ** z
+  const row = source.scheme === 'tms' ? size - 1 - y : y
+  const near = points
+    .map((point) => [point[0] * size - x, point[1] * size - row])
+    .filter((point) => point.every((each) => each > -0.1 && each < 1.1))
+  return cutHouses(tile, near)
+}
+
+/** The bytes of a tile. None where there is no such tile, as in the middle of the sea. */
+export async function fetchTile(map, { tiles }, [z, x, y], signal) {
   const address = tiles[(x + y) % tiles.length].replace(/\{([zxy])\}/g, (_, key) => ({ z, x, y })[key])
   // what the page wants to add to each request, such as a key for its own tiles
   const request = (await map._requestManager?.transformRequest?.(address, 'Tile')) ?? { url: address }
   const { headers, credentials } = request
-  const [tile, points] = await Promise.all([fetch(request.url, { headers, credentials, signal }), leftOut()])
-  if (tile.status === 204 || tile.status === 404) return nothing
+  const tile = await fetch(request.url, { headers, credentials, signal })
+  if (tile.status === 204 || tile.status === 404) return new Uint8Array(0)
   if (!tile.ok) throw new Error(`${tile.status} ${address}`)
-  const size = 2 ** z
-  const row = scheme === 'tms' ? size - 1 - y : y
-  const near = points
-    .map((point) => [point[0] * size - x, point[1] * size - row])
-    .filter((point) => point.every((each) => each > -0.1 && each < 1.1))
-  return cutHouses(new Uint8Array(await tile.arrayBuffer()), near)
+  return new Uint8Array(await tile.arrayBuffer())
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

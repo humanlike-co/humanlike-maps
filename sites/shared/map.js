@@ -76,7 +76,7 @@ export function makeMap({ container, look, theme, lang, view, onLandmark }) {
   const framed = window !== window.top && innerHeight < 600
   let map
   try {
-    map = createMap(maplibregl, { container, look, theme, lang, landmarks, ...view, attributionControl: false, dragRotate: true, maxZoom: 19.4, cooperativeGestures: framed })
+    map = createMap(maplibregl, { container, look, theme, lang, landmarks, places: 'signs', ...view, attributionControl: false, dragRotate: true, maxZoom: 19.4, cooperativeGestures: framed })
   } catch (error) {
     if (/webgl/i.test(error.message)) cannotDraw(view)
     throw error
@@ -204,7 +204,7 @@ export function mapLayers(map, ui, { look, landmarks, start, onchange }) {
       const other = before.photo !== photo() || before.dark !== dark() || before.lang !== now.lang
       ui.setTheme(dark() ? 'dark' : 'light')
       if (other) {
-        restyle(() => setLook(map, { theme: dark() ? 'dark' : 'light', lang: now.lang, landmarks: photo() ? false : landmarks, buildings: !photo(), places: now.kind !== 'satellite' }))
+        restyle(() => setLook(map, { theme: dark() ? 'dark' : 'light', lang: now.lang, landmarks: photo() ? false : landmarks, buildings: !photo(), places: photo() ? now.kind === 'hybrid' : 'signs' }))
       }
       turn('photo', false)
       if (photo()) turn('photo', true)

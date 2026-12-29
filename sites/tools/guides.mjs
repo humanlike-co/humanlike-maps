@@ -145,7 +145,9 @@ for (const place of list.filter((p) => !photo[found[p.id]?.file?.replace(/ /g, '
   }
 }
 // two or three sentences are enough for a card
-const short = (text) => { const all = clean(text); let out = ''; for (const s of all.match(/[^.!?]+(?:[.!?](?!\s+[A-ZΑ-Ω"“]|$)[^.!?]*)*[.!?]+/g) ?? [all]) { if (out && out.length + s.length > 520) break; out += s } return out.trim() }
+// a Greek capital at the head of a Latin word looks right and is not found: "Ιt is" becomes "It is"
+const latin = (text) => text.replace(/[ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ](?=[a-z])/g, (c) => 'ABEZHIKMNOPTYX'['ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ'.indexOf(c)])
+const short = (text) => { const all = latin(clean(text)); let out = ''; for (const s of all.match(/[^.!?]+(?:[.!?](?!\s+[A-ZΑ-Ω"“]|$)[^.!?]*)*[.!?]+/g) ?? [all]) { if (out && out.length + s.length > 520) break; out += s } return out.trim() }
 const fresh = Object.fromEntries(list.filter((p) => found[p.id]).map(({ id }) => { const f = found[id]; return [id, { title: f.title, ...(f.lang !== 'en' && { lang: f.lang }), ...(f.text && { text: short(f.text) }), ...(f.file && photo[f.file.replace(/ /g, '_')] && { photo: photo[f.file.replace(/ /g, '_')] }) }] }))
 const out = Object.fromEntries(all.flatMap(({ id }) => { const g = fresh[id] ?? had[id]; return g ? [[id, g]] : [] }))
 fs.writeFileSync(`${shared}/guides.json`, JSON.stringify(out, null, 1))

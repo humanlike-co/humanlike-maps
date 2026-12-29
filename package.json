@@ -1,6 +1,6 @@
 {
   "name": "humanlike-maps",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Apple Maps and Google Maps styled tiles and UIs for MapLibre and OpenStreetMap. Free map styles in light and dark, 370 landmarks in 3D, a map UI kit and two map websites. No API key.",
   "keywords": [
     "map",

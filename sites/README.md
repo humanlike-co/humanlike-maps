@@ -26,7 +26,7 @@ npm run build            # → dist/apple-style, dist/google-style
 ```
 
 Each folder in `dist/` is a whole website. It also opens as a file: double click its `index.html`. The first load is about
-0.5 MB, plus the map itself.
+0.6 MB, plus the map itself.
 
 ## Put one online
 
@@ -51,6 +51,7 @@ A map can also stand inside another page: "Share", then "Embed a map" in the Goo
 | `shared/app.js` | What both can do, without how it looks. A site listens: `app.on('place results trip', …)` |
 | `shared/live.js` | Every question to a free service: search, addresses, hours, photos, weather |
 | `shared/places.js` | What comes up while someone types: 50,000 well-known places from a list of our own, `places.tsv.gz` |
+| `shared/letters.js` | How names are compared: accents, hyphens and apostrophes don't matter |
 | `shared/map.js` | The map and what lies over it: satellite, trains, cycle ways, hills, street photos, globe |
 | `shared/trip.js` | Ways with stops, times, turns, things to avoid |
 | `shared/kinds.js` | The groups of places: restaurants, museums, pharmacies |

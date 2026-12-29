@@ -34,6 +34,7 @@
   }
   window.maps = await import('/dist/humanlike-maps.mjs')
   window.start = (options) => {
+    if (options.landmarks === false) window.landmarks = false
     window.map = maps.createMap(gl, { container: 'map', fadeDuration: 0, ...options })
     map.on('error', ({ error }) => console.error('map', error?.message ?? error))
     return settled()

@@ -12,10 +12,10 @@ Google like look, light and dark, wide and on a phone. One script and one styles
 Copy [`map-ui.js`](map-ui.js) or [`map-ui.mjs`](map-ui.mjs), and [`map-ui.css`](map-ui.css). It works on any MapLibre style, not only on [ours](../README.md).
 
 ```html
-<link rel="stylesheet" href="maplibre-gl.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
 <link rel="stylesheet" href="map-ui.css">
 <div id="map" style="height: 480px"></div>
-<script src="maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
 <script src="map-ui.js"></script>
 <script>
   const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: [23.729, 37.9755], zoom: 14, attributionControl: false })

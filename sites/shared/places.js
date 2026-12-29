@@ -2,8 +2,8 @@
 // tools/places.mjs). The build cuts it into small parts by the first letters of the names, and only the part that is
 // needed is loaded. So nothing that is typed leaves the browser, and no free service is asked with every key.
 import MapUI from './parts/map-ui.mjs'
-import { plain } from './kinds.js'
 import { script } from './landmarks.js'
+import { written } from './letters.js'
 
 const { metres } = MapUI
 // what the list calls a thing → our kind of place and the word for it
@@ -23,7 +23,6 @@ const country = (land, lang) => { try { return land && new Intl.DisplayNames([la
 // ── the parts of the list ──
 /** A word of a name → how its part of the list is called: 'pa', or its Greek letters by their numbers */
 export const partName = (letters) => letters.replace(/[^a-z\d]/g, (c) => `_${c.codePointAt(0).toString(16)}`)
-export const wordsOf = (name = '') => plain(name).split(/[\s\-–(),/.'’´`&:!]+/).filter(Boolean)
 
 const parts = new Map()
 globalThis.placeList = (key, rows, deeper) => parts.set(key, { deeper, rows: rows.split('\n').map((line) => line.split('\t')) })
@@ -55,18 +54,19 @@ export const pullOf = (zoom) => 0.04 + 0.03 * Math.min(12, Math.max(0, zoom - 3)
 
 /** What someone types → well-known places, the best first. `at` and `zoom`: the map one looks at, its surroundings count more. */
 export async function placesLike(text, { at, zoom = 13, limit = 7, lang = 'en' } = {}) {
-  const typed = wordsOf(text), whole = typed.join(' ')
-  if (!whole) return []
-  const rows = await beginning(typed[0]), pull = at ? pullOf(zoom) : 0, found = []
+  const typed = written(text)
+  if (!typed[0]) return []
+  const rows = await beginning(typed.at(-1).split(' ')[0]), pull = at ? pullOf(zoom) : 0, found = []
   for (const row of rows) {
     let fits = -1 // how well the best of its names fits
     for (const [i, name] of [row[0], row[1], row[2], ...(row[13]?.split('|') ?? [])].entries()) {
       if (!name) continue
-      const words = wordsOf(name)
-      if (!typed.every((t) => words.some((w) => w.startsWith(t)))) continue
-      const line = words.join(' ')
-      // another name counts when it is typed in full ('JFK'); half of one is seldom meant ('Olympic City' is Lausanne)
-      fits = Math.max(fits, line === whole ? (i > 2 ? 0.25 : 0.3) : i > 2 ? -0.1 : line.startsWith(whole) ? 0.15 : line.includes(` ${whole}`) ? 0.03 : 0)
+      for (const line of written(name)) for (const whole of typed) {
+        const words = line.split(' ')
+        if (!whole.split(' ').every((t) => words.some((w) => w.startsWith(t)))) continue
+        // another name counts when it is typed in full ('JFK'); half of one is seldom meant ('Olympic City' is Lausanne)
+        fits = Math.max(fits, line === whole ? (i > 2 ? 0.25 : 0.3) : i > 2 ? -0.1 : line.startsWith(whole) ? 0.15 : line.includes(` ${whole}`) ? 0.03 : 0)
+      }
     }
     if (fits === -1) continue
     const place = fromRow(row, lang), far = at ? metres(at, place.at) : undefined

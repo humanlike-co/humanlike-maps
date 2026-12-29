@@ -296,6 +296,19 @@ function addBadges(ui, o) {
 // A pin has no size of its own: it stands on its point, and its head and name hang around it. So it can grow without moving.
 const DROP = 'M15 1.200C7.400 1.200 1.300 7.300 1.300 14.800c0 6.300 4.200 9.400 7.600 13.200 2.300 2.600 3.900 5.200 4.900 7.900.4 1.100 2 1.100 2.400 0 1-2.700 2.600-5.300 4.900-7.900 3.400-3.800 7.600-6.900 7.600-13.200C28.700 7.300 22.600 1.200 15 1.200z'
 
+// Older styles write their filters in old words, as ['==', 'class', 'cafe']. One filter may not mix both kinds, so such a one is put into new words, with the same meaning, before the kit adds its own
+const oldWords = (f) => Array.isArray(f) && (/^(!in|!has|none)$/.test(f[0]) || (/^(all|any)$/.test(f[0]) ? f.slice(1).some(oldWords) : f[0] === 'in' ? typeof f[1] === 'string' && !Array.isArray(f[2]) : f[0] === 'has' ? /^\$(id|type)$/.test(f[1]) : /^([=!]=|[<>]=?)$/.test(f[0]) && f.length === 3 && !f.some(Array.isArray)))
+const newWords = (f) => {
+  if (!oldWords(f)) return f
+  const [op, k, ...v] = f, own = k === '$id' ? ['id'] : k === '$type' ? ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], 'Polygon', ['LineString', 'MultiLineString'], 'LineString', 'Point'] : ['get', k]
+  if (op === 'all' || op === 'any') return [op, ...f.slice(1).map(newWords)]
+  if (op === 'none') return ['!', ['any', ...f.slice(1).map(newWords)]]
+  if (op === '!in' || op === '!has') return ['!', newWords([op.slice(1), k, ...v])]
+  if (op === 'has') return k === '$id' ? ['!=', own, null] : true
+  return op === 'in' ? ['in', own, ['literal', v]] : /[<>]/.test(op) ? ['case', ['==', ['typeof', own], typeof v[0]], [op, own, v[0]], false] : [op, own, v[0]]
+}
+let sifts = 0
+
 function addPins(ui, o) {
   const apple = o.look === 'apple', { icon } = ui.raw
   const kindOf = (p) => KINDS[p.kind] ?? KINDS.place
@@ -331,13 +344,32 @@ function addPins(ui, o) {
   // put any element on the map; it goes away with ui.clear(). A click on it is not a click on the map
   ui.put = (el, at, more = {}) => { el.addEventListener('click', (e) => e.stopPropagation()); const m = new (Marker().Marker)({ element: el, anchor: 'center', ...more }).setLngLat(at).addTo(map); ui.onclear(() => m.remove()); return m }
   // many pins at once: const pins = ui.pins(places, { onpick }); pins.select('museum')
-  // the map's own names of places you draw yourself step back: ui.instead(['Syntagma'], ['place-pins']); it gives a function that undoes it
-  ui.instead = (names, layers) => {
-    const own = [...new Set([names].flat().filter(Boolean))], not = (k) => ['!', ['in', ['coalesce', ['get', k], ''], ['literal', own]]]
-    const drop = ui.keep(() => { const list = [layers].flat().filter((id) => map.getLayer(id)), was = list.map((id) => map.getFilter(id)); list.forEach((id, i) => map.setFilter(id, ['all', ...(was[i] ? [was[i]] : []), ...['name', 'name:en', 'en', 'id'].map(not)])); return () => list.forEach((id, i) => map.getLayer(id) && map.setFilter(id, was[i])) }); ui.onclear(drop); return drop
+  // what is done to layers of the map holds for those too that come later, as the landmarks of humanlike-maps do, and is done again when someone else undid it. make() gives [do, undo] for one layer
+  const watched = new Set(), look = () => watched.forEach((f) => f())
+  const onLayers = (layers, make) => {
+    let style, put, take; const each = (f) => { if (map.style?._loaded) for (const id of [layers].flat()) if (map.getLayer(id)) f(id) }, see = () => { if (map.style === style) each(put) }
+    const drop = ui.keep(() => { style = map.style; [put, take] = make(); each(put); return () => each(take) }); if (!watched.size) map.on('styledata', look); watched.add(see)
+    const undo = () => { if (!watched.delete(see)) return; if (!watched.size) map.off('styledata', look); drop(); look() }; ui.onclear(undo); return undo
   }
+  // more conditions for what layers show: ui.sift(['place-pins'], [['!=', ['get', 'class'], 'bank']]); it gives a function that takes off these alone, whatever changed beside them. They stand in
+  // a group with a name of its own, beside the style's own rules and inside what others put around those. A filter that had to be wrapped for it is kept in there as it was
+  const all = (f) => Array.isArray(f) && f[0] === 'all', called = (f, name) => f?.[0] === 'let' && f[1] === name
+  ui.sift = (layers, rules) => {
+    const name = `sift${++sifts}`, own = ['let', name, 0, ['all', ...rules]], has = (f) => called(f, name) || (all(f) && f.some(has))
+    const add = (f) => f == null ? ['all', own] : !all(f) || oldWords(f) ? ['all', ['let', 'was', ['literal', f], true], newWords(f), own] : all(f[1]) ? ['all', add(f[1]), ...f.slice(2)] : [...f, own]
+    // what is left without this group: [the filter], or [] for none
+    const cut = (f, inside) => {
+      if (called(f, name)) return []
+      if (!has(f)) return [f]
+      const left = f.flatMap((r) => cut(r, true)); if (left.length !== 3 || !called(left[1], 'was')) return left.length > 1 ? [left] : []
+      const first = left[1][2][1]; return [inside && oldWords(first) ? left[2] : first]
+    }
+    return onLayers(layers, () => { const refused = new Set(); return [(id) => { const f = map.getFilter(id); if (has(f) || refused.has(id)) return; map.setFilter(id, add(f)); if (!has(map.getFilter(id))) refused.add(id) }, (id) => { const f = map.getFilter(id); if (has(f)) map.setFilter(id, cut(f)[0] ?? null) }] })
+  }
+  // the map's own names of places you draw yourself step back: ui.instead(['Syntagma'], ['place-pins']); it gives a function that undoes it
+  ui.instead = (names, layers) => { const own = [...new Set([names].flat().filter(Boolean))]; return ui.sift(layers, ['name', 'name:en', 'en', 'id'].map((k) => ['!', ['in', ['coalesce', ['get', k], ''], ['literal', own]]])) }
   // whole layers of the map step back until the scene ends: ui.hide(['place-pins'])
-  ui.hide = (layers) => { const drop = ui.keep(() => { const list = [layers].flat().filter((id) => map.getLayer(id)), was = list.map((id) => map.getLayoutProperty(id, 'visibility')); list.forEach((id) => map.setLayoutProperty(id, 'visibility', 'none')); return () => list.forEach((id, i) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', was[i] ?? 'visible')) }); ui.onclear(drop); return drop }
+  ui.hide = (layers) => onLayers(layers, () => { const was = new Map(), now = (id) => map.getLayoutProperty(id, 'visibility') ?? 'visible', to = (id, v) => map.setLayoutProperty(id, 'visibility', v); return [(id) => { if (now(id) !== 'none') { was.set(id, now(id)); to(id, 'none') } }, (id) => { if (was.has(id)) to(id, was.get(id)) }] })
   // a place comes out from under the panel and the buttons: ui.reveal(place.at). `wide` is the width of its name in pixels
   ui.reveal = (at, wide = 0) => requestAnimationFrame(() => {
     if (!map.style) return                                   // the map is closed

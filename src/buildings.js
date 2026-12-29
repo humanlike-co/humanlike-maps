@@ -4,7 +4,7 @@ import { about, styleReady } from './images.js'
 
 export const HOUSES_FROM = 14 // zoom level from which the tiles know how high the houses are
 const TILT = 8 // degrees from which they stand
-const LAYER = 'buildings-3d' // and the name of its source
+export const LAYER = 'buildings-3d' // and the name of its source
 const COLORS = { light: '#ecebe5', dark: '#5b7593' }
 const OPACITY = 0.94
 const STANDING = ['!=', ['get', 'hide_3d'], true]
@@ -18,6 +18,7 @@ const isLabel = ({ type }) => type === 'symbol'
 
 const onMap = new WeakMap()
 const replaced = new WeakMap()
+const listeners = new WeakMap()
 
 /** Raises the houses of a map while it is tilted. Called again for the same map, it changes the named options. */
 export function addBuildings(map, options) {
@@ -38,8 +39,17 @@ export function addBuildings(map, options) {
 export function replaceBuildings(map, houses) {
   replaced.set(map, houses)
   onMap.get(map)?.again()
+  for (const listener of listeners.get(map) ?? []) listener()
 }
-const leftOut = async (map) => (await replaced.get(map)?.()) ?? { points: [], ids: [] }
+/** Those houses. */
+export const replacedHouses = async (map) => (await replaced.get(map)?.()) ?? { points: [], ids: [] }
+
+/** Calls `listener` whenever landmarks stand in for other houses than before. Gives a function that ends it. */
+export function onReplacedHouses(map, listener) {
+  if (!listeners.has(map)) listeners.set(map, new Set())
+  listeners.get(map).add(listener)
+  return () => listeners.get(map).delete(listener)
+}
 
 /** How much of a tilt the raised houses of a map have behind them, from 0 to 1. 0 as well when it has none. */
 export const risen = (map) => (onMap.get(map)?.raised ? Math.min(1, (map.getPitch() - TILT) / 12) : 0)
@@ -178,7 +188,7 @@ class Buildings {
     const map = this.#map
     if (map.getSource(LAYER)) return
     this.#forget?.()
-    const houses = housesSource(library, map, source, async () => (await leftOut(map)).points)
+    const houses = housesSource(library, map, source, async () => (await replacedHouses(map)).points)
     this.#forget = houses.forget
     this.#source = houses.source
     map.addSource(LAYER, houses.source)
@@ -187,7 +197,7 @@ class Buildings {
   /** Where single houses cannot be taken out, those go that share their object in the tiles with few others. */
   async #hide() {
     const map = this.#map
-    const { ids } = await leftOut(map)
+    const { ids } = await replacedHouses(map)
     if (!ids.length || !styleReady(map) || !map.getLayer(LAYER)) return
     map.setFilter(LAYER, ['all', STANDING, ['match', ['id'], ids, false, true]])
   }

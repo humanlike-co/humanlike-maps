@@ -212,6 +212,7 @@
         container: 'map',
         look: now.look,
         theme: now.theme,
+        places: 'signs', // looks with other pins keep them
         landmarks,
         ...camera(),
       })
@@ -222,6 +223,7 @@
 
       const show = () => {
         const { center, zoom, pitch, bearing } = camera()
+        const signs = now.look === 'cupertino' ? `\n    places: 'signs',` : ''
         const tilted = now.tilt ? `\n    pitch: ${pitch},\n    bearing: ${bearing},` : ''
         document.getElementById('code').textContent =
           `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
@@ -233,7 +235,7 @@
   HumanlikeMaps.createMap(maplibregl, {
     container: 'map',
     look: '${now.look}',
-    theme: '${now.theme}',
+    theme: '${now.theme}',${signs}
     center: [${center.join(', ')}],
     zoom: ${zoom},${tilted}
   })
