@@ -1,4 +1,4 @@
-/*! humanlike-maps 1.1.1 | MIT | earcut (c) Mapbox, ISC | place icons from Maki, CC0 */
+/*! humanlike-maps 1.1.2 | MIT | earcut (c) Mapbox, ISC | place icons from Maki, CC0 */
 
 // src/again.js
 var PAUSES = [1, 3, 8, 20, 30];
@@ -333,10 +333,10 @@ var COLORS = { light: "#ecebe5", dark: "#5b7593" };
 var OPACITY = 0.94;
 var STANDING = ["!=", ["get", "hide_3d"], true];
 var lightOf = (theme) => ({
-  anchor: "map",
-  position: [1.4, 315, 42],
+  anchor: "viewport",
+  position: [1.29, 247, 39],
   color: "#ffffff",
-  intensity: theme === "dark" ? 0.28 : 0.13
+  intensity: theme === "dark" ? 0.22 : 0.17
 });
 var isLabel = ({ type }) => type === "symbol";
 var onMap = /* @__PURE__ */ new WeakMap();
@@ -809,7 +809,7 @@ function lighter(hex, white) {
 }
 
 // src/addresses.js
-var VERSION = "1.1.1";
+var VERSION = "1.1.2";
 var HOME = `https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@v${VERSION}/`;
 var SPRITES = `${HOME}styles/sprites/`;
 var LANDMARKS = `${HOME}landmarks/`;

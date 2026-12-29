@@ -32,7 +32,7 @@ account, no bill.
 ## Quick start
 
 ```sh
-npm install https://github.com/humanlike-co/humanlike-maps/releases/download/v1.1.1/humanlike-maps-1.1.1.tgz maplibre-gl
+npm install https://github.com/humanlike-co/humanlike-maps/releases/download/v1.1.2/humanlike-maps-1.1.2.tgz maplibre-gl
 ```
 
 That is the file of the [latest release](https://github.com/humanlike-co/humanlike-maps/releases). It is not on npm yet.

@@ -9,10 +9,10 @@ const COLORS = { light: '#ecebe5', dark: '#5b7593' }
 const OPACITY = 0.94
 const STANDING = ['!=', ['get', 'hide_3d'], true]
 const lightOf = (theme) => ({
-  anchor: 'map',
-  position: [1.4, 315, 42],
+  anchor: 'viewport',
+  position: [1.29, 247, 39],
   color: '#ffffff',
-  intensity: theme === 'dark' ? 0.28 : 0.13,
+  intensity: theme === 'dark' ? 0.22 : 0.17,
 })
 const isLabel = ({ type }) => type === 'symbol'
 
