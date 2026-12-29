@@ -1,0 +1,6 @@
+node_modules/
+preview/
+private/
+shots/
+*.tgz
+.DS_Store

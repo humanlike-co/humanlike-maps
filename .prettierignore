@@ -1,0 +1,14 @@
+dist/
+preview/
+private/
+docs/*.min.js
+landmarks/houses.json
+landmarks/index.json
+landmarks/models/
+styles/
+package-lock.json
+src/shapes.js
+# brought in as they are by the two projects they come from
+ui/
+docs/ui/
+sites/

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>A map without a build step</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css" />
+<style>
+  body {
+    margin: 0;
+  }
+  #map {
+    height: 100vh;
+  }
+</style>
+<div id="map"></div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/dist/humanlike-maps.min.js"></script>
+<script>
+  HumanlikeMaps.createMap(maplibregl, {
+    container: 'map',
+    center: [23.7262, 37.9716],
+    zoom: 15.7,
+    pitch: 58,
+    bearing: -28,
+  })
+</script>

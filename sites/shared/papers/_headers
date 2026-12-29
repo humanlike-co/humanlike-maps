@@ -1,0 +1,12 @@
+# Rules for the server, in the form Cloudflare Pages and Netlify read.
+# The page loads from the services it names and from nowhere else: what somebody writes into the open data can't bring a script along.
+# noindex: the free services allow a moderate number of visitors, so search engines leave the site out.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src blob:; child-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self' data: blob: https://tiles.openfreemap.org https://tiles.mapterhorn.com https://nominatim.openstreetmap.org https://routing.openstreetmap.de https://valhalla1.openstreetmap.de https://api.open-meteo.com https://air-quality-api.open-meteo.com https://*.wikipedia.org https://www.wikidata.org https://commons.wikimedia.org https://api.panoramax.xyz https://tiles.versatiles.org https://basemap.nationalmap.gov{{own}}; base-uri 'none'; form-action 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
+/landmarks/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/places/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

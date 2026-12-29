@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Test page</title>
+<style>
+  html,
+  body,
+  #map {
+    margin: 0;
+    height: 100%;
+  }
+</style>
+<div id="map"></div>
+<script type="module">
+  // ?library=6|5|mapbox opens the map with that library, options and camera come from the test
+  const library = new URLSearchParams(location.search).get('library') ?? '6'
+  const modules = '/node_modules/'
+  const css = {
+    6: 'maplibre-gl/dist/maplibre-gl.css',
+    5: 'maplibre-gl-5/dist/maplibre-gl.css',
+    mapbox: 'mapbox-gl/dist/mapbox-gl.css',
+  }
+  const js = { 5: 'maplibre-gl-5/dist/maplibre-gl.js', mapbox: 'mapbox-gl/dist/mapbox-gl.js' }
+  document.head.append(
+    Object.assign(document.createElement('link'), { rel: 'stylesheet', href: modules + css[library] }),
+  )
+  if (library === '6') window.gl = window.maplibregl = await import(`${modules}maplibre-gl/dist/maplibre-gl.mjs`)
+  else {
+    await new Promise((done) =>
+      document.head.append(
+        Object.assign(document.createElement('script'), { src: modules + js[library], onload: done }),
+      ),
+    )
+    window.gl = window.maplibregl ?? window.mapboxgl
+  }
+  window.maps = await import('/dist/humanlike-maps.mjs')
+  window.start = (options) => {
+    window.map = maps.createMap(gl, { container: 'map', fadeDuration: 0, ...options })
+    map.on('error', ({ error }) => console.error('map', error?.message ?? error))
+    return settled()
+  }
+  /** Everything in sight is there: tiles, pictures and models. */
+  window.settled = async () => {
+    const quiet = () => new Promise((done) => (map.loaded() && !map.isMoving() ? done() : map.once('idle', done)))
+    await quiet()
+    if (window.landmarks !== false) await maps.addLandmarks(map).settled()
+    map.triggerRepaint()
+    await new Promise((done) => setTimeout(done, 500))
+    await quiet()
+  }
+  window.ready = true
+</script>

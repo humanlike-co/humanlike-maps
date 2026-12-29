@@ -1,0 +1,7 @@
+# made by `npm run parts`, from the folders beside this one
+shared/parts/
+*/public/landmarks/
+node_modules/
+dist/
+tests/out/
+.env*

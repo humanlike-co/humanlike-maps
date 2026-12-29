@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Leaflet, with badges and models of landmarks</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1/dist/leaflet.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css" />
+<style>
+  body {
+    margin: 0;
+  }
+  #map {
+    height: 100vh;
+  }
+</style>
+<div id="map"></div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1/leaflet-maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/dist/humanlike-maps.min.js"></script>
+<script>
+  const map = L.map('map').setView([37.9716, 23.7262], 16)
+  map.attributionControl.setPrefix(false)
+  const tiles = L.maplibreGL({ style: HumanlikeMaps.style('cupertino') }).addTo(map)
+  HumanlikeMaps.addLandmarks(tiles.getMaplibreMap(), {
+    onClick: ({ at: [lon, lat] }) => map.flyTo([lat, lon], 18),
+  })
+</script>

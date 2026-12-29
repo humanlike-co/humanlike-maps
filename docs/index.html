@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Humanlike Maps: free Apple Maps and Google Maps style for MapLibre</title>
+    <meta
+      name="description"
+      content="Free map styles in the style of Apple Maps and Google Maps, for MapLibre and OpenStreetMap. Light and dark, 370 landmarks in 3D, a map UI kit. No API key."
+    />
+    <link rel="canonical" href="https://humanlike-co.github.io/humanlike-maps/" />
+    <meta property="og:title" content="Humanlike Maps: free Apple Maps and Google Maps style for MapLibre" />
+    <meta property="og:url" content="https://humanlike-co.github.io/humanlike-maps/" />
+    <meta
+      property="og:description"
+      content="Free map styles in the style of Apple Maps and Google Maps, for MapLibre and OpenStreetMap. Light and dark, 370 landmarks in 3D, a map UI kit. No API key."
+    />
+    <meta property="og:image" content="https://humanlike-co.github.io/humanlike-maps/pictures/social.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="logo.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "Humanlike Maps",
+        "description": "Free map styles in the style of Apple Maps and Google Maps, for MapLibre and OpenStreetMap. Light and dark, 370 landmarks in 3D, a map UI kit. No API key.",
+        "codeRepository": "https://github.com/humanlike-co/humanlike-maps",
+        "url": "https://humanlike-co.github.io/humanlike-maps/",
+        "image": "https://humanlike-co.github.io/humanlike-maps/pictures/social.jpg",
+        "license": "https://opensource.org/license/mit",
+        "programmingLanguage": "JavaScript",
+        "author": { "@type": "Organization", "name": "Humanlike", "url": "https://humanlike.co" }
+      }
+    </script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5/400.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5/500.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5/700.css" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --text: light-dark(#1d1d1f, #f2f2f4);
+        --soft: light-dark(#6e6e73, #a1a1a8);
+        --line: light-dark(#e3e3e6, #37373c);
+        --fill: light-dark(#f4f4f6, #232327);
+        --accent: light-dark(#0b66d8, #6cb0ff);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+        color: var(--text);
+        font:
+          16px/1.5 -apple-system,
+          system-ui,
+          sans-serif;
+      }
+      h1 {
+        margin: 0;
+        font-size: 30px;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+      h2 {
+        margin: 32px 0 8px;
+        font-size: 18px;
+      }
+      p {
+        margin: 6px 0 0;
+        color: var(--soft);
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      button {
+        padding: 6px 0;
+        border: 0;
+        background: none;
+        color: var(--soft);
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover,
+      button[aria-pressed='true'] {
+        color: var(--text);
+      }
+      button[aria-pressed='true'] {
+        font-weight: 600;
+        box-shadow: inset 0 -2px var(--text);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 20px;
+        margin: 16px 0 10px;
+      }
+      .row > div {
+        display: flex;
+        gap: 18px;
+      }
+      .row > div:first-child {
+        margin-right: auto;
+      }
+      @media (max-width: 440px) {
+        .row,
+        .row > div {
+          column-gap: 12px;
+        }
+      }
+      #places {
+        margin: 8px 0 0;
+      }
+      #map {
+        height: clamp(360px, 62vw, 620px);
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--fill);
+      }
+      pre {
+        position: relative;
+        margin: 0;
+        padding: 14px 16px;
+        border-radius: 10px;
+        background: var(--fill);
+        font:
+          13.5px/1.55 ui-monospace,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      footer {
+        margin-top: 32px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+        color: var(--soft);
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Humanlike Maps</h1>
+    <p>
+      Free map tiles in the style of Apple Maps and Google Maps, for MapLibre and OpenStreetMap, with 370 landmarks in
+      3D. No API key, no account.
+    </p>
+
+    <div class="row">
+      <div id="looks" role="group" aria-label="Look"></div>
+      <div id="themes" role="group" aria-label="Light or dark"></div>
+      <div id="tilts" role="group" aria-label="Flat or 3D"></div>
+    </div>
+    <div id="map"></div>
+    <div class="row" id="places" role="group" aria-label="Places"></div>
+
+    <h2>Use this map</h2>
+    <pre id="code"></pre>
+    <p>
+      In your own project, in React and with your own colours:
+      <a href="https://github.com/humanlike-co/humanlike-maps#readme">the guide on GitHub</a>.
+    </p>
+
+    <h2>Pins, place cards, search and directions</h2>
+    <p>
+      <a href="ui/">The map UI kit</a> has them in both styles. Two whole websites are made with it, one
+      <a href="https://maplab-a.pages.dev">in the style of Apple Maps</a>, one
+      <a href="https://maplab-g.pages.dev">in the style of Google Maps</a>.
+    </p>
+
+    <h2>Or only its style, in any library that reads MapLibre styles</h2>
+    <pre id="address"></pre>
+
+    <footer>
+      <a href="https://github.com/humanlike-co/humanlike-maps">Free code</a> under the MIT licence. Not affiliated with
+      Apple or Google.
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+    <script src="humanlike-maps.min.js"></script>
+    <script>
+      const { addLandmarks, createMap, setLook } = HumanlikeMaps
+      const device = matchMedia('(prefers-color-scheme: dark)')
+
+      const PLACES = {
+        Athens: [23.7262, 37.9716, 15.7, -28],
+        Paris: [2.2955, 48.8605, 15.1, 20],
+        London: [-0.1214, 51.5029, 15.3, -60],
+        Rome: [12.4905, 41.8911, 15.6, -55],
+        'New York': [-73.9826, 40.7527, 15.1, 28],
+        'San Francisco': [-122.4005, 37.7925, 15.1, -20],
+        Thessaloniki: [22.9484, 40.6285, 15.5, 40],
+        Barcelona: [2.1743, 41.4035, 16.2, -30],
+        Istanbul: [28.9795, 41.0083, 16.3, 40],
+        Sydney: [151.2135, -33.8575, 15.6, -20],
+      }
+      const now = { look: 'cupertino', theme: device.matches ? 'dark' : 'light', tilt: true, place: 'Athens' }
+
+      const camera = () => {
+        const [lon, lat, zoom, bearing] = PLACES[now.place]
+        const narrow = document.getElementById('map').clientWidth < 520 ? 0.5 : 0
+        return { center: [lon, lat], zoom: zoom - narrow, pitch: now.tilt ? 58 : 0, bearing: now.tilt ? bearing : 0 }
+      }
+      // `localLandmarks` is only there when this page is opened as a file, before anything is online
+      const landmarks = window.localLandmarks ?? {}
+      const map = createMap(maplibregl, {
+        container: 'map',
+        look: now.look,
+        theme: now.theme,
+        landmarks,
+        ...camera(),
+      })
+      // OpenStreetMap asks that its credit stays open for five seconds, then it may fold into the small i
+      const fold = () =>
+        map.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+      map.once('load', () => setTimeout(fold, 5000))
+
+      const show = () => {
+        const { center, zoom, pitch, bearing } = camera()
+        const tilted = now.tilt ? `\n    pitch: ${pitch},\n    bearing: ${bearing},` : ''
+        document.getElementById('code').textContent =
+          `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"><\/script>
+<script src="https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/dist/humanlike-maps.min.js"><\/script>
+
+<div id="map" style="height: 480px"></div>
+<script>
+  HumanlikeMaps.createMap(maplibregl, {
+    container: 'map',
+    look: '${now.look}',
+    theme: '${now.theme}',
+    center: [${center.join(', ')}],
+    zoom: ${zoom},${tilted}
+  })
+<\/script>`
+        document.getElementById('address').textContent =
+          `https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/styles/${now.look}-${now.theme}.json`
+        for (const button of document.querySelectorAll('button[data-key]')) {
+          button.setAttribute('aria-pressed', String(now[button.dataset.key]) === button.dataset.value)
+        }
+      }
+      const choices = (id, key, values, then) => {
+        for (const [label, value] of Object.entries(values)) {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.textContent = label
+          button.dataset.key = key
+          button.dataset.value = value
+          button.addEventListener('click', () => {
+            now[key] = value
+            show()
+            then()
+          })
+          document.getElementById(id).append(button)
+        }
+      }
+      const redraw = () =>
+        setLook(map, { look: now.look, theme: now.theme, landmarks: now.look !== 'minimal' && landmarks })
+      choices('looks', 'look', { Cupertino: 'cupertino', Material: 'material', Minimal: 'minimal' }, redraw)
+      choices('themes', 'theme', { Light: 'light', Dark: 'dark' }, redraw)
+      choices('tilts', 'tilt', { Flat: false, '3D': true }, () =>
+        map.easeTo({ ...camera(), center: map.getCenter(), zoom: map.getZoom(), duration: 900 }),
+      )
+      choices('places', 'place', Object.fromEntries(Object.keys(PLACES).map((name) => [name, name])), () =>
+        map.jumpTo(camera()),
+      )
+      show()
+      // a flight to a landmark tilts the map too
+      map.on('pitchend', () => {
+        now.tilt = map.getPitch() > 5
+        show()
+      })
+
+      // plain scrolling moves the page, pinching or Command with scrolling zooms the map
+      map
+        .getContainer()
+        .addEventListener('wheel', (event) => !event.ctrlKey && !event.metaKey && event.stopPropagation(), {
+          capture: true,
+          passive: true,
+        })
+    </script>
+  </body>
+</html>

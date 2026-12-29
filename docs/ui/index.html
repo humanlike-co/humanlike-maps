@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map UI kit in the style of Apple Maps and Google Maps, for MapLibre</title>
+<meta name="description" content="Pins, place cards, badges, search, directions and turn by turn guidance for any MapLibre map, in the style of Apple Maps and Google Maps. Free, on OpenStreetMap, no API key.">
+<meta property="og:title" content="Map UI kit in the style of Apple Maps and Google Maps">
+<meta property="og:description" content="Pins, place cards, badges, search, directions and guidance for any MapLibre map. Free and open source.">
+<meta property="og:image" content="https://humanlike-co.github.io/humanlike-maps/pictures/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://humanlike-co.github.io/humanlike-maps/ui/">
+<link rel="icon" href="../logo.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/roboto@5/700.css">
+<link rel="stylesheet" href="map-ui.css">
+<link rel="stylesheet" href="demo.css">
+<style>
+@font-face { font-family: "Google Sans Flex"; font-weight: 1 1000; font-display: swap; src: url(https://cdn.jsdelivr.net/npm/@fontsource-variable/google-sans-flex@6/files/google-sans-flex-latin-wght-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212 }
+body { padding: 20px }
+</style>
+</head>
+<body>
+<header class="row"><h1>Map UI kit</h1><div class="set" id="look" role="group" aria-label="Look"></div><div class="set" id="theme" role="group" aria-label="Light or dark"></div><div class="set" id="size" role="group" aria-label="Size of the map"></div></header>
+<nav class="row" id="scenes" aria-label="What the map shows"></nav>
+<div class="map" id="map" data-grow></div>
+<div class="row under"><div class="set" id="extra"></div><output id="said"></output><button type="button" class="b code" id="code-b" aria-expanded="false" aria-controls="code">Code</button></div>
+<div class="snip" id="code" hidden></div>
+<main id="parts"></main>
+<footer id="foot"><p><a href="../">Map styles</a>, <a href="https://github.com/humanlike-co/humanlike-maps">source on GitHub</a></p></footer>
+<script src="data.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="../humanlike-maps.min.js"></script>
+<script src="map-ui.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

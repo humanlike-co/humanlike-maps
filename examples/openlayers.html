@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OpenLayers, with one of the ready styles</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10/ol.css" />
+<style>
+  body {
+    margin: 0;
+  }
+  #map {
+    height: 100vh;
+  }
+</style>
+<div id="map"></div>
+<script src="https://cdn.jsdelivr.net/npm/ol@10/dist/ol.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ol-mapbox-style@13/dist/olms.js"></script>
+<script>
+  const map = new ol.Map({
+    target: 'map',
+    controls: ol.control.defaults.defaults({ attributionOptions: { collapsible: false } }),
+    view: new ol.View({ center: ol.proj.fromLonLat([23.7262, 37.9716]), zoom: 16 }),
+  })
+  olms.apply(map, 'https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/styles/cupertino-light.json').then(() => {
+    // OpenLayers shows what the tiles say about themselves. These are the credits of the style, as in the other libraries
+    const { sources } = map.get('mapbox-style')
+    for (const layer of map.getAllLayers()) {
+      const source = sources[layer.get('mapbox-source')]
+      if (source) layer.getSource().setAttributions(source.attribution)
+    }
+  })
+</script>

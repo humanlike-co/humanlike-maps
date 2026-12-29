@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pins and place cards from the map UI kit</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/ui/map-ui.css" />
+<style>
+  body {
+    margin: 0;
+  }
+  #map {
+    height: 100vh;
+  }
+</style>
+<div id="map"></div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/dist/humanlike-maps.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/ui/map-ui.js"></script>
+<script>
+  // ?look=google shows the other look
+  const google = new URLSearchParams(location.search).get('look') === 'google'
+  const map = HumanlikeMaps.createMap(maplibregl, {
+    container: 'map',
+    look: google ? 'material' : 'cupertino',
+    theme: 'light',
+    center: [23.7295, 37.9755],
+    zoom: 14.8,
+  })
+  const ui = MapUI({ map, look: google ? 'google' : 'apple' })
+  ui.slot('ctrl').append(ui.locateButton(), ui.tiltButton(), ui.zoomButtons())
+
+  const places = [
+    { id: 'coffee', name: 'Paper Boat Coffee', kind: 'cafe', at: [23.7312, 37.9768], hours: 'Mo-Su 08:00-20:00' },
+    { id: 'books', name: 'Second Shelf Books', kind: 'shop', at: [23.7268, 37.9782], hours: 'Mo-Sa 10:00-18:00' },
+    { id: 'dinner', name: 'The Fig Table', kind: 'restaurant', at: [23.7301, 37.9731], hours: 'Tu-Su 18:00-24:00' },
+  ]
+  const pins = ui.pins(places, { selected: 'coffee', onpick: (place) => ui.panel(ui.card(place)) })
+  ui.panel(ui.card(places[0]))
+</script>

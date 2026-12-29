@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Sources and privacy</title>
+  <link rel="icon" href="./logo.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: light dark; --ink: light-dark(#1d1d1f, #ececee); --soft: light-dark(#63636a, #a4a4ab); --line: light-dark(#e2e2e6, #38383d); --link: light-dark(#0b57d0, #a8c7fa) }
+    body { margin: 0; background: light-dark(#fff, #1b1b1e); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere }
+    main { max-width: 44rem; margin: 0 auto; padding: 28px max(20px, env(safe-area-inset-right)) 64px max(20px, env(safe-area-inset-left)) }
+    a { color: var(--link); text-underline-offset: 2px } a:focus-visible { outline: 2px solid; outline-offset: 2px; border-radius: 3px }
+    .back { display: inline-flex; align-items: center; gap: 10px; color: inherit; font-weight: 600; text-decoration: none }
+    h1 { margin: 28px 0 12px; font-size: 28px; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance }
+    h2 { margin: 36px 0 8px; font-size: 18px; line-height: 1.3 }
+    p, ul { margin: 0 0 12px } ul { padding-left: 20px } li { margin-bottom: 6px }
+    table { width: 100%; margin: 4px 0 12px; border-collapse: collapse; font-size: 15px } th { font-weight: 500; text-align: left } thead th { color: var(--soft); font-size: 13px }
+    td, th { padding: 9px 16px 9px 0; border-top: 1px solid var(--line); vertical-align: top } thead th { border: 0; padding-block: 0 6px } td:last-child { padding-right: 0; color: var(--soft) }
+    @media (max-width: 560px) { thead { display: none } tr { display: block; padding: 10px 0; border-top: 1px solid var(--line) } td, th { display: block; padding: 0; border: 0 } }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="./"><img src="./logo.svg" alt="" width="28" height="28">Back to the map</a>
+
+  <h1>Sources and privacy</h1>
+  <p>This is a free map of the world on open data. It is drawn in the style of {{Company}} Maps, but {{Company}} did not make it, did not check it and has no part in it. There are no adverts, no accounts and nothing for sale.</p>
+  {{contact}}
+
+  <h2>Something wrong on the map?</h2>
+  <p>The map comes from OpenStreetMap, and anyone can <a href="https://www.openstreetmap.org/fixthemap">report or correct a mistake</a> there. Directions, opening hours and places can be out of date, so on the road the signs count.</p>
+
+  <h2>Your data</h2>
+  <p>This site sets no cookies and counts nobody. Your saved places, recent searches, settings and last view stay in this browser. They are gone when you clear the data of this site.</p>
+  <p>The site has no server of its own that could collect anything. Your browser asks the services below directly. Like any website you open, they see your internet address, the address of this site and what is asked for.</p>
+  <table>
+    <thead><tr><th scope="col">For</th><th scope="col">Asked</th><th scope="col">What it gets</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Map</th><td><a href="https://openfreemap.org/privacy/">OpenFreeMap</a></td><td>The part of the world you look at</td></tr>
+      <tr><th scope="row">Hills</th><td><a href="https://mapterhorn.com/privacy-policy/">Mapterhorn</a></td><td>The part of the world you look at</td></tr>
+      <tr><th scope="row">While you type</th><td>Nobody</td><td>The suggestions come from a list that is part of this site</td></tr>
+      <tr><th scope="row">Search, addresses, opening hours</th><td><a href="https://osmfoundation.org/wiki/Privacy_Policy">OpenStreetMap Foundation</a></td><td>What you search for, and the part of the map you see. The place or point you open</td></tr>
+      <tr><th scope="row">Directions, travel time</th><td><a href="https://www.fossgis.de/datenschutzerkl%C3%A4rung/">FOSSGIS</a></td><td>Start, stops and destination</td></tr>
+      <tr><th scope="row">Texts, photos</th><td><a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy">Wikipedia and Wikimedia Commons</a></td><td>The place or point you open</td></tr>
+      <tr><th scope="row">Photos from the street</th><td><a href="https://panoramax.fr">Panoramax</a></td><td>The point you look from</td></tr>
+      <tr><th scope="row">Weather, air</th><td><a href="https://open-meteo.com/en/terms#privacy">Open-Meteo</a></td><td>The middle of the map, to about 10 km</td></tr>
+      <tr><th scope="row">Satellite pictures</th><td>{{satellite}}</td><td>The part of the world you look at</td></tr>
+      <tr><th scope="row">This page</th><td><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a></td><td>That you open the site, not what you do on the map</td></tr>
+    </tbody>
+  </table>
+  <p>Where you are is read only when you ask for it and allow it in the browser. It is used for the blue dot and, if you want directions from there, as their start.</p>
+
+  <h2>Where it all comes from</h2>
+  <ul>
+    <li>Map, places and directions: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, under the <a href="https://opendatacommons.org/licenses/odbl/">Open Database Licence</a>. Arranged by © <a href="https://openmaptiles.org">OpenMapTiles</a>, delivered by <a href="https://openfreemap.org">OpenFreeMap</a>.</li>
+    <li>Hills: © <a href="https://mapterhorn.com/attribution/">Mapterhorn and its sources</a>.</li>
+    <li>Search: <a href="https://nominatim.org">Nominatim</a> by OpenStreetMap. The well-known places that come up while you type: <a href="https://www.wikidata.org">Wikidata</a> and <a href="https://www.naturalearthdata.com">Natural Earth</a>, both free of conditions.</li>
+    <li>Texts: the first sentences of articles from Wikipedia, some shortened, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Each one links to its article.</li>
+    <li>Photos: from Wikimedia Commons and Panoramax. Open a photo to see who took it and under which licence.</li>
+    <li>Weather and air: <a href="https://open-meteo.com/">Open-Meteo.com</a>, under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
+    <li>Satellite pictures: {{pictures}}.</li>
+    <li>Landmarks in 3D: our own drawings on ground plans from OpenStreetMap. Some of the models are by <a href="https://github.com/ysimonx/3dmr-landmarks">Yannick Simon</a>, the walls by <a href="https://polyhaven.com">Poly Haven</a>, the signs of places after <a href="https://github.com/mapbox/maki">Maki</a>, all three free of conditions (CC0).</li>
+  </ul>
+
+  <h2>Program and licences</h2>
+  <p>Made with <a href="./licences/maplibre-gl.txt">MapLibre GL JS</a>, <a href="./licences/uqr.txt">uqr</a>, <a href="./licences/earcut.txt">earcut</a>, <a href="./licences/openstreetmap-style.txt">colours by Beirun</a> and icons by <a href="./licences/phosphor.txt">Phosphor</a> and <a href="./licences/material-symbols.txt">Material Symbols</a>.{{letters}}</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,5 @@
+numpy>=2.0
+pillow>=11
+scipy>=1.14
+shapely>=2.1
+anthropic>=2.0 # only for the way with Claude

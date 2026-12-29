@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f5ed">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1f22">
+  <meta name="description" content="A map of the world with places, guides to landmarks in 3D, and ways by car, on foot and by bicycle. On open data from OpenStreetMap.">
+  <title>Maps</title>
+  <link rel="icon" href="./logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon.png" vite-ignore>
+  <meta property="og:title" content="Maps">
+  <meta property="og:description" content="A map of the world with places, guides to landmarks in 3D, and ways by car, on foot and by bicycle. On open data from OpenStreetMap.">
+  <meta property="og:image" content="{{address}}preview.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <noscript><p style="position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; padding: 24px; background: Canvas; color: CanvasText">This map needs JavaScript. Switch it on in the settings of the browser.</p></noscript>
+  <main id="map" aria-label="Map"></main>
+
+  <nav class="side" aria-label="Maps">
+    <div class="brand">
+      <button type="button" class="logo" data-do="home"><img src="./logo.svg" alt="" width="26" height="26"><span>Maps</span></button>
+      <button type="button" class="fold" data-do="fold" aria-label="Hide the sidebar"></button>
+    </div>
+    <ul class="nav"></ul>
+    <div class="lists"></div>
+    <a class="mend" target="_blank" rel="noopener"></a>
+  </nav>
+
+  <section class="panel" aria-label="Search" hidden>
+    <button type="button" class="grip" aria-label="Make the panel larger or smaller"></button>
+    <header class="head"></header>
+    <form class="field" role="search" hidden></form>
+    <div class="body" tabindex="-1">
+      <div class="hits"></div>
+      <div class="page"></div>
+    </div>
+  </section>
+
+  <div class="top-right" data-room></div>
+  <div class="bottom-right"></div>
+  <button type="button" class="glass look" data-do="look" aria-label="Photos from the street" data-room></button>
+  <button type="button" class="again" data-do="again" data-room hidden>Search Here</button>
+  <aside class="street" aria-label="Photos from the street" hidden></aside>
+</body>
+</html>

@@ -1,0 +1,107 @@
+{
+  "name": "humanlike-maps",
+  "version": "1.0.0",
+  "description": "Apple Maps and Google Maps styled tiles and UIs for MapLibre and OpenStreetMap. Free map styles in light and dark, 370 landmarks in 3D, a map UI kit and two map websites. No API key.",
+  "keywords": [
+    "map",
+    "maps",
+    "map-tiles",
+    "vector-tiles",
+    "map-style",
+    "maplibre",
+    "maplibre-gl",
+    "maplibre-gl-js",
+    "openstreetmap",
+    "osm",
+    "openfreemap",
+    "openmaptiles",
+    "apple-maps",
+    "apple-maps-style",
+    "apple-maps-alternative",
+    "google-maps",
+    "google-maps-style",
+    "google-maps-alternative",
+    "mapbox-alternative",
+    "map-ui",
+    "map-components",
+    "place-card",
+    "directions",
+    "landmarks",
+    "3d-map",
+    "dark-mode",
+    "leaflet",
+    "openlayers"
+  ],
+  "homepage": "https://humanlike-co.github.io/humanlike-maps/",
+  "bugs": "https://github.com/humanlike-co/humanlike-maps/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/humanlike-co/humanlike-maps.git"
+  },
+  "license": "MIT",
+  "author": "Humanlike (https://humanlike.co)",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "main": "./dist/humanlike-maps.mjs",
+  "types": "./dist/humanlike-maps.d.ts",
+  "unpkg": "./dist/humanlike-maps.min.js",
+  "jsdelivr": "./dist/humanlike-maps.min.js",
+  "exports": {
+    ".": {
+      "types": "./dist/humanlike-maps.d.ts",
+      "default": "./dist/humanlike-maps.mjs"
+    },
+    "./dist/*": "./dist/*",
+    "./styles/*": "./styles/*",
+    "./ui": {
+      "types": "./ui/map-ui.d.ts",
+      "default": "./ui/map-ui.mjs"
+    },
+    "./ui.css": "./ui/map-ui.css",
+    "./ui/*": "./ui/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "styles",
+    "ui/map-ui.*",
+    "ui/README.md",
+    "ui/licences",
+    "CREDITS.md"
+  ],
+  "scripts": {
+    "build": "node scripts/shapes.mjs && node scripts/styles.mjs && node scripts/build.mjs && node ui/build.mjs",
+    "pretest": "npm run build",
+    "test": "node --test test/*.test.mjs",
+    "types": "tsc -p .",
+    "preview": "npm run build && node scripts/preview.mjs",
+    "pictures": "npm run build && node scripts/pictures.mjs",
+    "format": "prettier --write .",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "maplibre-gl": ">=2.4.0"
+  },
+  "peerDependenciesMeta": {
+    "maplibre-gl": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@mapbox/maki": "^8.2.0",
+    "@mapbox/vector-tile": "^3.0.0",
+    "@maplibre/maplibre-gl-style-spec": "^27.7.0",
+    "@napi-rs/canvas": "^1.2.1",
+    "earcut": "^3.3.0",
+    "esbuild": "^0.28.2",
+    "mapbox-gl": "1.13.3",
+    "maplibre-gl": "^6.23.1",
+    "maplibre-gl-5": "npm:maplibre-gl@^5.24.2",
+    "pbf": "^5.2.1",
+    "prettier": "^3.10.3",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2"
+  }
+}

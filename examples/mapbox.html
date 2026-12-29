@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mapbox GL JS 1, the last free version</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mapbox-gl@1/dist/mapbox-gl.css" />
+<style>
+  body {
+    margin: 0;
+  }
+  #map {
+    height: 100vh;
+  }
+</style>
+<div id="map"></div>
+<script src="https://cdn.jsdelivr.net/npm/mapbox-gl@1/dist/mapbox-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@1/dist/humanlike-maps.min.js"></script>
+<script>
+  HumanlikeMaps.createMap(mapboxgl, {
+    container: 'map',
+    look: 'material',
+    center: [23.7262, 37.9716],
+    zoom: 15.7,
+  })
+</script>
