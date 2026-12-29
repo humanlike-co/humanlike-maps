@@ -51,9 +51,9 @@ def ask(items, city, high, model='claude-sonnet-5-6', prices=(2, 10)):
     """the pattern on the walls of each building; asked once for all, kept for each. high(i) = its height if the map knows it"""
     new = [i for i in items if not os.path.exists(note(key(i), city))]
     if new:
-        import anthropic
+        import ai
 
-        r = anthropic.Anthropic().messages.create(
+        r = ai.claude().messages.create(
             model=model,
             max_tokens=9000,
             output_config={'effort': 'low'},

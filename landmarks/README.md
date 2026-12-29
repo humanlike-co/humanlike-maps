@@ -1,6 +1,6 @@
 # Landmarks
 
-370 famous places in 38 cities and regions, each as a small 3D model, a round badge and a flat drawing.
+371 famous places in 38 cities and regions, each as a small 3D model, a round badge and a flat drawing.
 
 | File                | What it is                                                                      |
 | ------------------- | ------------------------------------------------------------------------------- |

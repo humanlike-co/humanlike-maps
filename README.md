@@ -3,7 +3,7 @@
 # Humanlike Maps: Apple Maps and Google Maps styled tiles and UIs
 
 Free, open source map styles and map UI components for [MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/) and
-OpenStreetMap that feel like Apple Maps or Google Maps. In light and dark, with 370 landmarks in 3D. No API key, no
+OpenStreetMap that feel like Apple Maps or Google Maps. In light and dark, with 371 landmarks in 3D. No API key, no
 account, no bill.
 
 [**Try the map**](https://humanlike-co.github.io/humanlike-maps/) ·
@@ -16,7 +16,7 @@ account, no bill.
 > An independent project. It is not made, approved or sponsored by Apple or Google, and has none of their maps, data or
 > logos in it. Their names only say what the looks remind you of.
 
-- **370 landmarks in 38 cities and regions.** Badges from afar, 3D models from close.
+- **371 landmarks in 38 cities and regions.** Badges from afar, 3D models from close.
 - **Shops that stand on their roofs.** Signs and dots, and a map that follows the hand, both measured on Apple Maps.
 - **Small.** 57 KB over the network, on top of MapLibre GL JS.
 - **Free tiles.** Without a key or a limit, also for business.
@@ -24,7 +24,7 @@ account, no bill.
 | What you get                                            | In short                                                                                                       |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | [Map tiles in three styles](#map-styles)                | `cupertino` in the style of Apple Maps, `material` in the style of Google Maps, `minimal` for your own content |
-| [370 landmarks in 3D](#3d-landmarks)                    | The Acropolis, the Eiffel Tower, Tower Bridge and more in 38 cities and regions, with round badges             |
+| [371 landmarks in 3D](#3d-landmarks)                    | The Acropolis, the Eiffel Tower, Tower Bridge and more in 38 cities and regions, with round badges             |
 | [Places as signs and dots](#places-as-signs-and-dots)   | Shops, cafés and museums on the roofs of their houses, thinned out the way Apple Maps does it                  |
 | [A map UI kit](#map-ui-kit)                             | Pins, place cards, search, directions, turn by turn guidance, clusters, badges and buttons, in both looks      |
 | [Two complete map websites](#two-complete-map-websites) | One in the style of Apple Maps on the web, one in the style of Google Maps on the web, ready to build and host |
@@ -32,7 +32,7 @@ account, no bill.
 ## Quick start
 
 ```sh
-npm install https://github.com/humanlike-co/humanlike-maps/releases/download/v1.1.0/humanlike-maps-1.1.0.tgz maplibre-gl
+npm install https://github.com/humanlike-co/humanlike-maps/releases/download/v1.1.1/humanlike-maps-1.1.1.tgz maplibre-gl
 ```
 
 That is the file of the [latest release](https://github.com/humanlike-co/humanlike-maps/releases). It is not on npm yet.
@@ -228,7 +228,7 @@ Only the landmarks in sight are loaded, about 40 KB each.
 <details>
 <summary>All places with landmarks</summary>
 
-New York 37, Paris 31, London 27, Athens 26, Berlin 25, San Francisco 25, Delhi 21, Istanbul 21, Corfu 20, Rome 20, Crete 18, Thessaloniki 18, Nicosia 15, Paphos 15, Toulouse 15, Limassol 10, Washington 4, Igoumenitsa 2, and one each in Agra, Barcelona, Chambord, Chicago, Dubai, Giza, Marseille, Mont-Saint-Michel, Moscow, Nîmes, Pisa, Salisbury, Seattle, Shanghai, Singapore, St. Louis, Sydney, Taipei, Tokyo and Toronto.
+New York 37, Paris 32, London 27, Athens 26, Berlin 25, San Francisco 25, Delhi 21, Istanbul 21, Corfu 20, Rome 20, Crete 18, Thessaloniki 18, Nicosia 15, Paphos 15, Toulouse 15, Limassol 10, Washington 4, Igoumenitsa 2, and one each in Agra, Barcelona, Chambord, Chicago, Dubai, Giza, Marseille, Mont-Saint-Michel, Moscow, Nîmes, Pisa, Salisbury, Seattle, Shanghai, Singapore, St. Louis, Sydney, Taipei, Tokyo and Toronto.
 
 </details>
 
@@ -373,7 +373,7 @@ minute. For more, run your own: [the guide of the kit](ui/README.md#live-answers
 
 ### Is my city in it?
 
-The map is the whole world. The 370 landmarks are in the places above, and everything beyond them is as good as
+The map is the whole world. The 371 landmarks are in the places above, and everything beyond them is as good as
 OpenStreetMap is there. Where a house has no known height, it stands as a low block. Not every place has a name in every
 language: the map then shows it in Latin letters if OpenStreetMap has it so, and otherwise as people write it there.
 

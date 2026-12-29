@@ -54,8 +54,8 @@ The free servers want to know which program asks. Put the name of your project i
    In a small town it goes on to castles, old bridges, museums, town halls and the larger churches of the map itself.
 2. **A model somebody made by hand,** if [3dmr.eu](https://3dmr.eu) has one free of all rights and it fits the outline.
 3. **Claude** sees the outline in metres and one free photo, and answers with 10 to 45 short lines such as `dome x y 8 20 24 31`.
-   Rules turn them into clean bodies. It never draws a mesh, so nothing can melt. Where an open laser scan exists, every
-   shape is then moved and stretched until it lies on the scan.
+   Rules turn them into clean bodies. It never draws a mesh, so nothing can melt. Where an open laser scan exists, Claude
+   gets its heights as well, and afterwards all heights are straightened together until they agree with the scan.
    A photo does not say which side it shows, so Claude is also told what the map and [Wikimedia Commons](https://commons.wikimedia.org)
    know: where the main entrance is, which streets run along which side, from where the photo was taken and where most people
    stand to photograph the building.
@@ -69,12 +69,11 @@ to step back. Nothing is copied from Google Maps, Apple Maps or 3D Warehouse: th
 ## How good is it?
 
 Two neutral judges compared the 390 models of 13 cities with a photo of each building. Where a photo existed they recognised
-7 of 10 at once. Most of the others are right but plain, and about 2 of 100 were wrong.
+7 of 10 at once. Most of the others are right but plain, and 2 or 3 of 100 were wrong.
 
 - **A photo decides.** Without one the outline is exact and the form is only what is usual in the region. Around a small
   Greek harbour town only 4 of 30 places had a photo, and only 2 were recognised.
-- **Heights are near, not exact.** With a laser scan a typical spot is off by less than a metre. Without one expect 3 metres
-  or more. France, the Netherlands, North Rhine-Westphalia and England are connected. Others need about ten lines in `scans.py`.
+- **Heights are near, not exact.** With a laser scan a typical spot is off by about a metre. Without one expect 3 metres. France, the Netherlands, North Rhine-Westphalia and England are connected. Others need about ten lines in `scans.py`.
 - **Small things are missing:** figures, cables, signs. A wide field of ruins shows only a few of its walls.
 - **What nobody has drawn on OpenStreetMap cannot be made.**
 - Look at the pictures before you publish. The list can hold an odd one. Its Wikidata number in `NO` in `pick.py` takes it out.
@@ -91,7 +90,7 @@ Two neutral judges compared the 390 models of 13 cities with a photo of each bui
 | Laser scans of England, [Environment Agency](https://www.data.gov.uk/dataset/cf3f1137-c12b-44a1-a835-e80fe4a60b92/lidar-composite-digital-surface-model-dsm-1m) | Open Government Licence | "© Environment Agency"                         |
 | Laser scans of the Netherlands, [AHN](https://data.overheid.nl/dataset/36461-actueel-hoogtebestand-nederland-dsm--ahn4-)                                        | CC0 1.0                 | Nothing                                        |
 | Laser scans of [North Rhine-Westphalia](https://www.bezreg-koeln.nrw.de/system/files/media/document/file/lizenzbedingungen_geobasis_nrw.pdf)                    | Zero 2.0                | Nothing                                        |
-| Heights of the ground, [Mapterhorn](https://mapterhorn.com/attribution/)                                                                                        | depends on the country  | "© Mapterhorn", only for castles on a rock     |
+| Heights of the ground, [Mapterhorn](https://mapterhorn.com/attribution/)                                                                                        | depends on the country  | "© Mapterhorn", castles on a rock and England  |
 | [Wikidata](https://www.wikidata.org): names and fame                                                                                                            | CC0 1.0                 | Nothing                                        |
 | Photos from [Wikimedia Commons](https://commons.wikimedia.org)                                                                                                  | each its own            | Nothing: Claude looks at them, none is shown   |
 

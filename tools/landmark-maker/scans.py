@@ -1,22 +1,26 @@
 # Open laser scans, no key: height above ground around any point, in metres, north up. One small reader per country.
-import io, math, os, re, sys, threading, time, hashlib, urllib.parse, urllib.request
+import collections, functools, http.client, io, math, os, re, sys, threading, time, hashlib, urllib.parse, urllib.request, zipfile
 import numpy as np
 from PIL import Image
 from scipy import ndimage
-import osm
+import hill, osm
 
 Image.MAX_IMAGE_PIXELS = None
-DOOR, SHUT = {}, set()  # one queue per service: England closes the door, for hours, when it is asked several things at once
+DOOR, SHUT, ONE = (
+    {},
+    set(),
+    collections.defaultdict(threading.Lock),
+)  # one queue per service: England closes the door, for hours, when it is asked several things at once
 
 
-def get(u, t=60):
+def get(u, t=60, keep=True):
     os.makedirs(osm.KEEP, exist_ok=True)
     f = f'{osm.KEEP}/{hashlib.sha1(u.encode()).hexdigest()[:16]}.bin'
     if os.path.exists(f):
         return open(f, 'rb').read()
-    host = u.split('/')[2]
+    host = '/'.join(u.split('/')[2:4])
     shy = 'data.gov.uk' in host
-    door = DOOR.setdefault(host, threading.Semaphore(1 if shy else 4))
+    door = DOOR.setdefault(host, threading.Semaphore(1 if 'spatialdata' in host else 2 if shy else 4))
     for n in range(4):
         with door:
             if host in SHUT:
@@ -26,13 +30,17 @@ def get(u, t=60):
                 time.sleep(1.2 if shy else 0)
                 break
             except urllib.error.HTTPError as e:
-                if shy and n == 3:
+                if shy and (n == 3 or e.code == 429 and 'spatialdata' in host):
                     SHUT.add(host)
-                if e.code not in (429, 502, 503) or n == 3:
+                if e.code not in (429, 502, 503) or n == 3 or host in SHUT:
                     raise RuntimeError(f'{e.code} {re.sub("<[^>]*>|[^ -~]+", " ", e.read().decode(errors="ignore"))[:80]}')
                 time.sleep(5 * 2**n if shy else 0)
+            except (http.client.HTTPException, OSError):  # a large file broke off, or nobody answered: once more, not oftener
+                if n:
+                    raise
         time.sleep(0 if shy else 6 * (n + 1))
-    open(f, 'wb').write(b)
+    if keep:
+        open(f, 'wb').write(b)
     return b
 
 
@@ -81,8 +89,14 @@ def merc(lat, lon):
 
 
 def british(lat, lon):
+    """the seven numbers alone are up to 4 m off; six more bring it to half a metre or less from the official grid (OSTN15) everywhere in England"""
     p, l = shift(lat, lon, (-446.448, 125.157, -542.060, 20.4894, -0.1502, -0.2470, -0.8421), 6377563.396, 1 / 299.3249646)
-    return tm(p, l, -2, 0.9996012717, 400000, -100000, 49, 6377563.396, 1 / 299.3249646)
+    e, n = tm(p, l, -2, 0.9996012717, 400000, -100000, 49, 6377563.396, 1 / 299.3249646)
+    y, x = np.asarray(lat) - 52.5, np.asarray(lon) + 1.5
+    k = (1, x, x * x, y, y * x, y * y)
+    return e + sum(a * b for a, b in zip((-0.518, -0.332, 0.038, 0.344, 0.331, 0.089), k)), n + sum(
+        a * b for a, b in zip((-1.464, -0.169, -0.083, -0.804, -0.088, 0.41), k)
+    )
 
 
 def dutch(lat, lon):
@@ -162,8 +176,63 @@ def ign(layer):
     ).reshape(int((n1 - n0) / 0.75), int((e1 - e0) / 0.75))
 
 
-E = 'https://environment.data.gov.uk/spatialdata/'
-LAND = {  # box lat0, lon0, lat1, lon1; projection; surface; ground (None: the surface already is height above ground, False: taken from the streets around); name, licence
+E = 'https://environment.data.gov.uk/'
+
+
+@functools.lru_cache(4)
+def sheet(kind, e, n):
+    """one of England's ready map sheets, 5 km wide, 1 m apart, in decimetres (-9999: nothing there); fetched once (15 to 40 MB), kept small"""
+    a, b = e // 100, 19 - n // 100
+    L = 'ABCDEFGHJKLMNOPQRSTUVWXYZ'
+    name = L[b - b % 5 + (a + 10) // 5] + L[b * 5 % 25 + a % 5] + f'{e % 100:02d}{n % 100:02d}'
+    f = f'{osm.KEEP}/{kind}-{name}.npz'
+    if not os.path.exists(f):
+        if name in SHUT:
+            raise RuntimeError(f'no sheet {name}')
+        for k in range(5):  # this server breaks off now and then, or says for a moment that a sheet does not exist
+            try:
+                z = zipfile.ZipFile(io.BytesIO(get(f'{E}tiles/collections/survey/{kind}/2022/1/{name}', 300, keep=False)))
+                break
+            except Exception:
+                if k == 4:
+                    SHUT.add(name)
+                    raise
+                time.sleep(5 * k)
+        A = tiff(z.read(next(q for q in z.namelist() if q.lower().endswith('.tif'))))
+        np.savez_compressed(f, np.where(np.isnan(A), -9999, np.round(A * 10)).astype('int16'))
+    return np.load(f)['arr_0']
+
+
+def sheets(kind):
+    def piece(e0, n0, e1, n1):
+        f = f'{osm.KEEP}/{kind}-{e0}-{n0}-{e1}-{n1}.npz'
+        if os.path.exists(f):
+            q = np.load(f)['arr_0']
+            return np.where(q == -9999, np.nan, q / 10).astype('float32')
+        A = np.full((n1 - n0, e1 - e0), -9999, 'int16')
+        for e in range(e0 // 5000 * 5000, e1, 5000):
+            for n in range(n0 // 5000 * 5000, n1, 5000):
+                with ONE[e, n]:
+                    S = sheet(kind, e // 1000, n // 1000)
+                a, b, c, d = max(e0, e), min(e1, e + 5000), max(n0, n), min(n1, n + 5000)
+                A[n1 - d : n1 - c, a - e0 : b - e0] = S[n + 5000 - d : n + 5000 - c, a - e : b - e]
+        np.savez_compressed(f, A)
+        return piece(e0, n0, e1, n1)
+
+    return piece
+
+
+def either(a, b):
+    def f(*box):
+        try:
+            return a(*box)
+        except Exception:
+            return b(*box)
+
+    return f
+
+
+LAND = {  # box lat0, lon0, lat1, lon1; projection; surface; ground (None: the surface already is height above ground, 'map': the free height map that hill.py reads, which holds this country's own ground); name, licence
     'france': ((41.3, -5.2, 51.1, 9.6), merc, ign('MNH'), None, 'IGN LiDAR HD', 'Licence Ouverte 2.0'),
     'netherlands': (
         (50.7, 3.3, 53.6, 7.25),
@@ -176,13 +245,16 @@ LAND = {  # box lat0, lon0, lat1, lon1; projection; surface; ground (None: the s
     'england': (
         (49.9, -5.8, 55.8, 1.8),
         british,
-        wcs(
-            E + 'lidar-composite-digital-surface-model-last-return-dsm-1m/wcs',
-            '9ba4d5ac-d596-445a-9056-dae3ddec0178__Lidar_Composite_Elevation_LZ_DSM_1m',
-            'E',
-            'N',
+        either(
+            wcs(
+                E + 'spatialdata/lidar-composite-digital-surface-model-last-return-dsm-1m/wcs',
+                '9ba4d5ac-d596-445a-9056-dae3ddec0178__Lidar_Composite_Elevation_LZ_DSM_1m',
+                'E',
+                'N',
+            ),
+            sheets('lidar_composite_last_return_dsm'),
         ),
-        False,
+        'map',
         'Environment Agency LIDAR',
         'Open Government Licence 3.0',
     ),
@@ -225,15 +297,14 @@ def scan(lat, lon, half, res=0.5, only=None):
             continue
         if np.isnan(A).mean() > 0.5 or np.nanmax(A) - np.nanmin(A) < 3:
             continue
-        if ground:
+        if ground == 'map':
+            x = (np.arange(len(A)) + 0.5) * res - half
+            A = A - hill.heights((lat, lon), *np.meshgrid(x, -x), 16)
+        elif ground:
             g = local(ground(e0, n0, e1, n1), e0, n0, e1, n1, proj, F, half, res)
             i = ndimage.distance_transform_edt(np.isnan(g), return_distances=False, return_indices=True)
             g = ndimage.gaussian_filter(g[i[0], i[1]], 4 / res)
             A = A - g
-        elif ground is False:
-            q = np.where(np.isnan(A), np.nanmedian(A), A)
-            low = ndimage.minimum_filter(ndimage.median_filter(q, 5), int(60 / res))
-            A = A - ndimage.gaussian_filter(low, 18 / res)
         return np.clip(np.nan_to_num(A, nan=0.0), 0, 900), k
     return None, None
 

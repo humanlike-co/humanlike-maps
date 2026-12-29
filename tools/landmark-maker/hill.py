@@ -1,42 +1,44 @@
 # The rock under a castle. The map is flat, but some castles are nothing without their rock: a free height map (Mapterhorn, open data) becomes a few sloping solids,
 # and everything that stands there is lifted onto it.
-import io, math, os, urllib.request
+import functools, math, os, threading, urllib.request
 import numpy as np, shapely
 from PIL import Image
 from scipy import ndimage
 import osm
 
 Z = 12
-TILES = {}
 ROCK = ('#a2967f', '#b9c09f')  # its faces like stone, its tops like the land around it, so that the walls on it stand out
 CLIFF = 0.75  # this much of every step is a steep face, the rest slopes
 
 
-def tile(x, y):
-    if (x, y) not in TILES:
-        f = f'{osm.KEEP}/tiles/dem-{Z}-{x}-{y}.webp'
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        if not os.path.exists(f):
-            b = urllib.request.urlopen(
-                urllib.request.Request(f'https://tiles.mapterhorn.com/{Z}/{x}/{y}.webp', headers={'User-Agent': osm.AGENT}), timeout=40
-            ).read()
-            open(f, 'wb').write(b)
-        a = np.asarray(Image.open(f).convert('RGB')).astype(float)
-        TILES[x, y] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
-    return TILES[x, y]
+@functools.lru_cache(96)
+def tile(x, y, z):
+    f = f'{osm.KEEP}/tiles/dem-{z}-{x}-{y}.webp'
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    if not os.path.exists(f):
+        b = urllib.request.urlopen(
+            urllib.request.Request(f'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp', headers={'User-Agent': osm.AGENT}), timeout=40
+        ).read()
+        t = f'{f}.{threading.get_ident()}'
+        open(t, 'wb').write(b)
+        os.replace(t, f)
+    a = np.asarray(Image.open(f).convert('RGB')).astype('float32')
+    return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
 
 
-def heights(at, X, Y):
-    """metres above the sea at points given in metres around at"""
+def heights(at, X, Y, z=Z):
+    """metres above the sea at points given in metres around at; z = 16 asks for one value every metre, which only some countries have"""
     F = osm.Flat(*at)
     lat, lon = at[0] + Y / F.ky, at[1] + X / F.kx
-    n = 2**Z
-    s = tile(int((at[1] + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(at[0]))) / math.pi) / 2 * n)).shape[0]
+    n = 2**z
+    s = tile(int((at[1] + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(at[0]))) / math.pi) / 2 * n), z).shape[0]
     u, v = (lon + 180) / 360 * n * s - 0.5, (1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2 * n * s - 0.5
     u0, v0 = int(u.min()) - 2, int(v.min()) - 2
     w, h = int(u.max()) - u0 + 4, int(v.max()) - v0 + 4
-    P = np.array([[tile((u0 + i) // s, (v0 + j) // s)[(v0 + j) % s, (u0 + i) % s] for i in range(w)] for j in range(h)])
-    return ndimage.map_coordinates(P, [v - v0, u - u0], order=3, mode='nearest')
+    P = np.block([[tile(x, y, z) for x in range(u0 // s, (u0 + w - 1) // s + 1)] for y in range(v0 // s, (v0 + h - 1) // s + 1)])[
+        v0 % s :, u0 % s :
+    ][:h, :w]
+    return ndimage.map_coordinates(P.astype(float), [v - v0, u - u0], order=3, mode='nearest')
 
 
 def rises(i):

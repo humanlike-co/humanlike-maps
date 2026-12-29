@@ -243,11 +243,35 @@ def read(text):
     return out, say
 
 
+def laser(i, a, m):
+    """the scan of a prepared monument as a function in the building's own axes; its outline shift taken from the roof edges"""
+    import scans
+
+    Z = i['Z'][0]
+    n = Z.shape[0]
+    half = i['half'] + 8
+    r = 2 * half / n
+    if 'snap' not in i:
+        i['snap'] = scans.snap(
+            Z,
+            (-half, -half, half, half),
+            [np.array(i['big'].exterior.coords)[:-1]]
+            + [np.array(q.coords)[:-1] for q in i['big'].interiors if shapely.Polygon(q).area > 6],
+        )
+    dx, dy = i['snap']
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+
+    def at(X, Y):
+        x, y = X + m[0], Y + m[1]
+        e, o = x * c - y * s + dx, x * s + y * c + dy
+        return Z[np.clip(((half - o) / r).astype(int), 0, n - 1), np.clip(((e + half) / r).astype(int), 0, n - 1)]
+
+    return at, (dx, dy)
+
+
 def heights(i, a, m, g, across=26):
     """the laser's heights as a small table in the building's own axes"""
-    import tune
-
-    at, by = tune.laser(i, a, m)
+    at, by = laser(i, a, m)
     b = g.bounds
     c = max(1.5, (b[2] - b[0]) / across, (b[3] - b[1]) / 18)
     c = round(c * 2) / 2
@@ -306,7 +330,7 @@ def trust(i):
     U, V = np.meshgrid(X, -X)
     q = Z[shapely.contains_xy(i['g'].buffer(2), U, V)]
     z = make.high(i)
-    return len(q) > 30 and float((q > 2.5).mean()) > 0.55 and (not z or np.percentile(q, 99.7) > 0.62 * z)
+    return len(q) > 30 and float((q > 2.5).mean()) > 0.55 and (not z or np.percentile(q, 99.7) > 0.62 * z and np.median(q) > 0.09 * z)
 
 
 HILL = '\n\nIt stands on a rock or a hill. The script builds that from a height map and lifts every one of your solids to the ground where it stands. So build only walls, towers and houses, as if the ground were level at height 0: no rock, no platform, no outline line; long walls as several pieces of at most 25 m each.'
@@ -352,11 +376,13 @@ def paid(i, about, model, notes, f):
     frame(i)
     area = i['g'].area
     near = lambda p: math.hypot((p[0] - i['at0'][0]) * 111200, (p[1] - i['at0'][1]) * 111200 * math.cos(math.radians(p[0]))) < 1.5
-    for d in PAID.get(i['q'], []):
+    for d in sorted(
+        PAID.get(i['q'], []), key=lambda d: d['known'] != about['known']
+    ):  # one that was bought while the scan was closed serves too; it keeps the heights it was drawn with
         if (
             d['model'] == model
             and d['effort'] == about['effort']
-            and d['known'] == about['known']
+            and (d['known'] == about['known'] or about['known'] == 'laser')
             and d['notes'] == notes
             and d['seen'] == (f and os.path.basename(f) or '')
             and near(d['at'])
@@ -468,13 +494,47 @@ def store(r, keep, about, seconds, half=False):
     )
 
 
+CLAUDE, DOOR = [], threading.Lock()
+
+
+def no(e):
+    """no key, a wrong one or an empty account: going on would only make poor models, so one sentence and the end. Everything else (a busy server) may pass"""
+    s = str(e)
+    why = (
+        'there is no key'
+        if 'authentication method' in s
+        else 'the key is not accepted'
+        if getattr(e, 'status_code', 0) in (401, 403)
+        else 'the account has no credit left'
+        if 'credit balance' in s
+        else ''
+    )
+    if why:
+        raise SystemExit(
+            f'\nClaude does not open: {why}. Sign in with "ant auth login" or set ANTHROPIC_API_KEY, or add --free to go without Claude.\nWhat was fetched is kept: the next start goes on from here.'
+        )
+
+
+def claude():
+    """the way to Claude, opened once and only when something new is asked. A free question first shows whether the key fits"""
+    with DOOR:
+        if not CLAUDE:
+            import anthropic
+
+            c = anthropic.Anthropic()
+            try:
+                c.models.list(limit=1)
+            except Exception as e:
+                no(e)
+            CLAUDE.append(c)
+    return CLAUDE[0]
+
+
 def ask(i, *a, **k):
     q, keep, about, F = question(i, *a, **k)
     if not os.path.exists(keep):
-        import anthropic
-
         t = time.time()
-        with anthropic.Anthropic().messages.stream(**q) as s:
+        with claude().messages.stream(**q) as s:
             r = s.get_final_message()
         store(r, keep, dict(about, model=q['model']), time.time() - t)
     d = json.load(open(keep))
@@ -493,9 +553,7 @@ def looks(names, city, model='claude-sonnet-5-6'):
     """what a free model does not tell: where the postcard side looks and the two colours. One small question for all of them"""
     keep = f'{osm.KEEP}/looks-{hashlib.sha1((city + "|".join(names)).encode()).hexdigest()[:14]}.json'
     if names and not os.path.exists(keep):
-        import anthropic
-
-        r = anthropic.Anthropic().messages.create(
+        r = claude().messages.create(
             model=model,
             max_tokens=6000,
             output_config={'effort': 'low'},
@@ -524,7 +582,6 @@ def better(i, about, made=None, city='', model='claude-sonnet-5-6'):
     """does Claude's clay model beat the one from volunteers' parts? A look at both beside the photo, asked in both orders; the free one stays unless it loses twice. made = the two pictures (free, Claude); without them only what was answered before"""
     keep = f'{osm.KEEP}/better-{hashlib.sha1((i["q"] + about).encode()).hexdigest()[:14]}.json'
     if not os.path.exists(keep) and made:
-        import anthropic
         from PIL import Image
         from concurrent.futures import ThreadPoolExecutor
 
@@ -542,7 +599,7 @@ def better(i, about, made=None, city='', model='claude-sonnet-5-6'):
             A, B = made[::-1] if swap else made
             say = lambda t: {'type': 'text', 'text': t}
             f = photo(i)
-            r = anthropic.Anthropic().messages.create(
+            r = claude().messages.create(
                 model=model,
                 max_tokens=3000,
                 output_config={'effort': 'low'},
@@ -577,9 +634,7 @@ def better(i, about, made=None, city='', model='claude-sonnet-5-6'):
 def ask_half(items, *a, most=3600, **k):
     """many at once at half the price: Anthropic answers when it has room, usually within minutes. -> seconds it took.
     An order is written down until its answers are kept: a run that was stopped picks it up again and pays nothing twice"""
-    import anthropic, glob
-
-    c = anthropic.Anthropic()
+    import glob
     from concurrent.futures import ThreadPoolExecutor
 
     def put(i):
@@ -595,11 +650,16 @@ def ask_half(items, *a, most=3600, **k):
     note = lambda id: f'{osm.KEEP}/order-{id}.json'
     if not Q:
         return 0
+    c = claude()
     old = {n: os.path.basename(f)[6:-5] for f in glob.glob(note('*')) for n in json.load(open(f))}
     new = [n for n in Q if n not in old]
     orders = {old[n] for n in Q if n in old}
     if new:
-        b = c.messages.batches.create(requests=[dict(custom_id=n, params=Q[n][0]) for n in new])
+        try:
+            b = c.messages.batches.create(requests=[dict(custom_id=n, params=Q[n][0]) for n in new])
+        except Exception as e:
+            no(e)
+            raise
         json.dump(new, open(note(b.id), 'w'))
         orders.add(b.id)
     print(
@@ -820,21 +880,21 @@ def faces(front, a):
 
 
 def from_claude(i, fitted=True, **k):
-    """fitted = the laser sets the sizes afterwards (its picture has to be in i['Z'])"""
+    """fitted = the laser straightens the heights afterwards (its picture has to be in i['Z']), but only if Claude knew them while drawing. What was drawn from the photo alone keeps its proportions: stretched later it looked worse to neutral judges"""
     r, a, m, g = ask(i, **k)
     S = r['shapes']
     more = {}
-    if fitted and k.get('laser', True) and trust(i):
-        import tune
-
-        t = time.time()
-        at, by = tune.laser(i, a, m)
-        S, c0, c1 = tune.tune(S, g, at)
-        more = dict(before=c0, after=c1, tuned=round(time.time() - t, 2))
     P, paint = build(S, a, m, g, r.get('wall'), r.get('roof'))
+    thin = {'wheel', 'bow'} & {s['k'] for s in S}
+    if fitted and r['known'] == 'laser' and k.get('laser', True) and trust(i) and 'wheel' not in thin:
+        import windows
+
+        P, d = make.stretch(i, P, windows.openwork(P, paint) if thin else ())
+        more = dict(line=d and d.get('line'))
     return P, dict(
         look=faces(r.get('front'), a),
         parts=len(P),
+        known=r['known'],
         source=f'{r["model"]} from {"a photo and " if r["photo"] else ""}the outline'
         + (', laser' if r['known'] == 'laser' else ', drawn parts' if r['known'] else ''),
         paint=paint,

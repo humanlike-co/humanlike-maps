@@ -185,8 +185,8 @@ def from_block(i):
     return P, dict(parts=len(P), source='outline and height', known=bool(high(i) or lv), paint=[c] * len(P))
 
 
-def truth(i, P, res=0.5, reach=4):
-    """how far solids are from the laser scan inside the outline: mean difference in metres, share of the ground within a metre, best small shift taken out"""
+def against(i, P, res=0.5, reach=4):
+    """solids and laser scan as two height pictures, the best small shift between them taken out -> model, laser, where the outline is, metres per point, the shift"""
     prepare(i)
     half = i['half'] + 8
     if 'Z' not in i:
@@ -217,12 +217,123 @@ def truth(i, P, res=0.5, reach=4):
             s = float(np.minimum(d, 15).mean())
             best = min(best, (s, dx, dy)) if best else (s, dx, dy)
     s, dx, dy = best
-    d = np.abs(q - Z[k + dy : n - k + dy, k + dx : n - k + dx])[m]
+    return q, Z[k + dy : n - k + dy, k + dx : n - k + dx], m, r, (dx, dy)
+
+
+def truth(i, P):
+    """how far solids are from the laser scan inside the outline: mean difference in metres, share of the ground within a metre"""
+    a = against(i, P)
+    if not a:
+        return None
+    q, Z, m, r, (dx, dy) = a
+    d = np.abs(q - Z)[m]
     return dict(
         mean=round(float(d.mean()), 2),
         median=round(float(np.median(d)), 2),
         within1=round(float((d < 1).mean()), 3),
         within2=round(float((d < 2).mean()), 3),
         moved=(round(dx * r, 1), round(-dy * r, 1)),
-        top=(round(float(q[m].max()), 1), round(float(np.percentile(Z[k:-k, k:-k][m], 99.9)), 1)),
+        top=(round(float(q[m].max()), 1), round(float(np.percentile(Z[m], 99.9)), 1)),
+    )
+
+
+def curve(h, t, w, top, lo=0.6, hi=1.7, far=12.0):
+    """a rising line through 0 with as few bends as possible that brings the heights h nearest to t -> its corners. Stretching costs a little too, so what the laser says nothing about only moves along"""
+    cost = lambda X, Y: float(
+        (w * np.minimum(np.abs(np.interp(h, X, Y) - t), far)).sum() / w.sum() + 0.02 * np.abs(np.diff(Y) - np.diff(X)).sum()
+    )
+    o = np.argsort(h)
+    c = np.cumsum(w[o]) / w.sum()
+    bend = sorted(
+        {round(float(h[o][np.searchsorted(c, q)]) * 2) / 2 for q in (0.03, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.88, 0.94, 0.98)}
+    )
+
+    def settle(X, Y):
+        now = cost(X, Y)
+        for step in (4.0, 2.0, 1.0, 0.5, 0.25):
+            for _ in range(12):
+                was = now
+                for k in range(1, len(X)):
+                    for up in (True, False):
+                        for s in (step, -step):
+                            N = list(Y)
+                            N[k:] = [y + s for y in N[k:]] if up else [N[k] + s, *N[k + 1 :]]
+                            g = np.diff(N) / np.diff(X)
+                            if g.min() < lo or g.max() > hi:
+                                continue
+                            c = cost(X, N)
+                            if c < now - 0.001:
+                                Y, now = N, c
+                if now == was:
+                    break
+        return Y, now
+
+    X = [0.0, top]
+    Y, now = settle(X, [0.0, top])
+    for _ in range(4):
+        T = []
+        for x in bend:
+            if min(abs(x - v) for v in X) < 1.5:
+                continue
+            N = sorted([*X, x])
+            T.append((*settle(N, [float(np.interp(v, X, Y)) for v in N])[::-1], N))
+        if not T:
+            break
+        c, y, N = min(T, key=lambda q: q[0])
+        if now - c < max(0.06, 0.03 * now):
+            break
+        now, X, Y = c, N, y
+    return X, Y, now
+
+
+def stretch(i, P, air=()):
+    """The laser sets the heights, gently: one rising line for the whole building, old height -> height the laser saw. What touches keeps touching, nothing sinks, floats or moves sideways, so no detail is lost. air = solids that stay as they are, because a laser looks through them"""
+    from scipy import ndimage
+
+    a = against(i, [p for k, p in enumerate(P) if k not in air])
+    big = lambda v: max(v) if isinstance(v, list) else v
+    if not a:
+        return P, None
+    H, Z, m, r, _ = a
+    ok = m & (H > 2.5) & (Z > 2.5)
+    n = int(ok.sum())
+    if n * r * r < 60 or n < 0.35 * m.sum():
+        return P, None
+    # the roofs first: all the ground but the highest few percent
+    h, t = H[ok], Z[ok]
+    roof = float(np.quantile(h, 0.97))
+    q = h <= roof + 0.01
+    h, t = h[q], t[q]
+    s = np.random.default_rng(0).choice(len(h), 5000, False) if len(h) > 5000 else slice(None)
+    X, Y, _ = curve(h[s], t[s], np.ones(len(h[s])), roof)
+    # then towers and domes, which are small, and what one knows a building by: only tops are compared, within three metres, because a tower that stands a little aside is no lower for that; the highest one with the highest thing the laser saw anywhere
+    k = 2 * max(1, round(3 / r)) + 1
+    C = ndimage.median_filter(Z, 3)
+    Hm, Cm = ndimage.maximum_filter(np.where(m, H, 0), k), ndimage.maximum_filter(np.where(m, C, 0), k)
+    up = m & (H > roof + 2) & (H > Hm - 1.2)
+    top = max(big(p[1]) for k, p in enumerate(P) if k not in air)
+    peak = float(C[m].max())
+    like = lambda a, b: 0.74 < b / a < 1.35
+    T = []
+    for v in sorted({round(float(v) / 4) for v in Hm[up]}):
+        on = up & (np.round(Hm / 4) == v)
+        x, y = float(np.median(Hm[on])), float(np.median(Cm[on]))
+        on.sum() * r * r > 3 and like(x, y) and T.append((x, y))
+    if top > roof + 2 and like(top, peak) and peak < 1.12 * top:
+        T = [q for q in T if q[0] < top - 2] + [
+            (top, top if 0.85 * top < peak < top and (m & (H > 0.92 * top)).sum() * r * r < 14 else peak)
+        ]  # a laser hardly meets the thin tip of a spire: if it saw nearly as much, the tip stays
+    for x, y in T:
+        if x > X[-1] + 1.5:
+            Y.append(min(max(y, Y[-1] + 0.6 * (x - X[-1])), Y[-1] + 1.7 * (x - X[-1])))
+            X.append(x)
+    f = lambda v: float(np.interp(v, X, Y)) if v <= X[-1] else v + Y[-1] - X[-1]
+    g = lambda v: [round(f(q), 3) for q in v] if isinstance(v, list) else round(f(v), 3)
+    N = [p if k in air else [g(p[0]), g(p[1]), *p[2:]] for k, p in enumerate(P)]
+    G = np.where(H <= X[-1], np.interp(H, X, Y), H + Y[-1] - X[-1])
+    d0, d1 = [float(np.minimum(np.abs(q - Z)[m], 12).mean()) for q in (H, G)]
+    return (
+        (N, dict(before=round(d0, 2), after=round(d1, 2), line=[[round(v, 1) for v in q] for q in (X, Y)]))
+        if d1 < d0 - max(0.1, 0.05 * d0) or d1 < d0 and abs(f(top) - top) > 2
+        else (P, dict(before=round(d0, 2), after=round(d0, 2)))
     )

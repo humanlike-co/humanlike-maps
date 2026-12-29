@@ -1,4 +1,4 @@
-/*! humanlike-maps 1.1.0 | MIT | earcut (c) Mapbox, ISC | place icons from Maki, CC0 */
+/*! humanlike-maps 1.1.1 | MIT | earcut (c) Mapbox, ISC | place icons from Maki, CC0 */
 
 // src/again.js
 var PAUSES = [1, 3, 8, 20, 30];
@@ -809,7 +809,7 @@ function lighter(hex, white) {
 }
 
 // src/addresses.js
-var VERSION = "1.1.0";
+var VERSION = "1.1.1";
 var HOME = `https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@v${VERSION}/`;
 var SPRITES = `${HOME}styles/sprites/`;
 var LANDMARKS = `${HOME}landmarks/`;

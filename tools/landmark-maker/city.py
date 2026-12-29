@@ -24,15 +24,17 @@ def good(i, P, info, made=False):
     plan = shapely.union_all([shapely.make_valid(shapely.Polygon(p[2][0])).buffer(0.05) for p in P])
     cover = plan.intersection(g).area / g.area
     info.update(cover=round(cover, 2), error=d and d['median'], rough=d and d['mean'])
-    fits = plan.difference(g.buffer(4)).area < 0.35 * g.area and (not h or abs(top(P) / h - 1) < 0.16)
+    fits = plan.difference(g.buffer(4)).area < 0.35 * g.area and (
+        not h or abs(top(P) / h - 1) < 0.16 or bool(d) and not made and d['median'] < 1.6
+    )
     if made and fits and cover > 0.3 and h:
         d and d['median'] > 3 and info.update(error=None, rough=None)
         return True  # a laser sees through lattice and glass, a modeller does not
-    if d and not (d['median'] < 1.6 and d['mean'] < 3.5):
-        return False
+    if d and (d['median'] > 3 or made and not (d['median'] < 1.6 and d['mean'] < 3.5)):
+        return False  # whether it looks truer than Claude's is for the look at both to say
     return (
-        len(P) >= 36 and cover > 0.82 and fits and len({round(p[1] if not isinstance(p[1], list) else max(p[1])) for p in P}) >= 6
-    )  # ten boxes are true, but look poor
+        36 <= len(P) <= 1500 and cover > 0.82 and fits and len({round(p[1] if not isinstance(p[1], list) else max(p[1])) for p in P}) >= 6
+    )  # ten boxes are true, but look poor; thousands are too heavy for a phone
 
 
 def scan(i):
@@ -45,11 +47,18 @@ def scan(i):
     return i
 
 
+def fitted(i, r):
+    """volunteers' parts, their heights straightened by the laser"""
+    P, d = make.stretch(i, r[0]) if ai.trust(i) else (r[0], None)
+    return P, dict(r[1], source=r[1]['source'] + ', laser') if d and 'line' in d else r[1]
+
+
 def free(i):
     """a free 3D model or the parts volunteers drew, if they are good enough"""
     for way, f in (('model', make.from_model), ('parts', make.from_parts)):
         try:
             r = f(i)
+            r = fitted(i, r) if r and way == 'parts' else r
         except Exception as e:
             r = None
         if r and good(i, *r, made=way == 'model'):
@@ -64,11 +73,13 @@ def claude(i, o, medium=False):
     h = make.high(i)
     plan = shapely.union_all([shapely.make_valid(shapely.Polygon(p[2][0])).buffer(0.05) for p in P])
     cover = plan.intersection(g).area / g.area
-    d = make.truth(i, P) if ai.trust(i) else None
+    air = windows.openwork(P, info['paint']) if {'wheel', 'bow'} & set(info['real']) else ()
+    d = make.truth(i, [p for k, p in enumerate(P) if k not in air]) if ai.trust(i) and 'wheel' not in info['real'] else None
     info.update(cover=round(cover, 2), error=d and d['median'], rough=d and d['mean'])
     roofed = i['shape']['tags'].get('building') not in (None, 'no', 'ruins')
+    told = d and info['known'] == 'laser'
     bad = (
-        (roofed and cover < 0.6) or (not d and h and not 0.75 < top(P) / h < 4) or (d and d['median'] > 3.5)
+        (roofed and cover < 0.6) or (not told and h and not 0.75 < top(P) / h < 4) or (told and d['median'] > 4)
     )  # ruins and ring walls are open by nature; the map often knows the height of the roof only, not of the tower or dome
     return P, info, bad
 
@@ -121,7 +132,9 @@ def model(x):
                 P, info, bad = claude(i, o, more)
                 cost += info['dollars']
                 wait += info['wait']
-                r = ('claude', P, info) if not r or not bad else r
+                r = (
+                    ('claude', P, info) if not r or not bad and (info['error'] or 0) <= 0.85 * (r[2]['error'] or 99) else r
+                )  # the second one has to be clearly better
             except Exception as e:
                 bad = True
                 print('   ', i['en'], repr(e)[:160], flush=True)
@@ -135,6 +148,7 @@ def model(x):
         r = ('laser', *s) if s else None
     if not r:
         s = make.from_parts(i)
+        s = s and fitted(i, s)
         r = ('parts', *s) if s and s[1].get('covered', 0) > 0.5 else ('block', *make.from_block(i))
     way, P, info = r
     try:
@@ -350,7 +364,7 @@ def city(name, o):
         list(x.map(scan, I))
     look = tick()
     if o.ask or o.judge or not o.free:  # every answer that is needed, all at once; they are kept, so nothing is paid twice
-        kept = f'{ai.osm.KEEP}/judge-{o.id}-{o.most}.json'
+        kept = f'{ai.osm.KEEP}/free-{o.id}-{o.most}.json'
         J = json.load(open(kept)) if os.path.exists(kept) else {}
         if not o.all and any(i['q'] not in J for i in I):
             J = {i['q']: r and r[0] for i, r in zip(I, crew(o).map(free, I, chunksize=1))}
@@ -374,6 +388,7 @@ def city(name, o):
             try:
                 return ai.ask(i, o.model, effort, nm)[0]['dollars']
             except Exception as e:
+                ai.no(e)
                 print('   ', i['en'], repr(e)[:200], flush=True)
                 return 0
 

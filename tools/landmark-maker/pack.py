@@ -49,14 +49,17 @@ def source(way, l):
     if way == 'model':
         k = str(l.get('source') or '').split('/')[-1]
         return dict(way='a free model', by=l.get('by'), page=f'https://3dmr.eu/model/{k}', licence=CC0)
+    heights = {'heights': 'open laser scan'} if 'laser' in (l.get('source') or '') else {}
     if way == 'parts':
-        return dict(way='3D parts drawn by volunteers of OpenStreetMap', page='https://www.openstreetmap.org/copyright', licence=ODBL)
+        return dict(
+            way='3D parts drawn by volunteers of OpenStreetMap', page='https://www.openstreetmap.org/copyright', licence=ODBL, **heights
+        )
     if way == 'claude':
         return dict(
             way='simple shapes written by Claude for the outline in OpenStreetMap',
             page='https://www.openstreetmap.org/copyright',
             licence=ODBL,
-            **({'heights': 'open laser scan'} if l.get('error') is not None else {}),
+            **heights,
         )
     return dict(
         way={'laser': 'open laser scan inside the outline in OpenStreetMap'}.get(way, 'outline in OpenStreetMap'),

@@ -20,10 +20,9 @@
     "wikidata": "Q188190"
   },
   "parbasilicaofsaintdenis": {
-    "way": "simple shapes written by Claude for the outline in OpenStreetMap",
+    "way": "3D parts drawn by volunteers of OpenStreetMap",
     "page": "https://www.openstreetmap.org/copyright",
     "licence": "ODbL 1.0",
-    "heights": "open laser scan",
     "wikidata": "Q184407"
   },
   "parlesinvalides": {
@@ -1120,5 +1119,12 @@
     "page": "https://www.openstreetmap.org/copyright",
     "licence": "ODbL 1.0",
     "wikidata": "Q2985087"
+  },
+  "pargrandmosqueofparis": {
+    "way": "3D parts drawn by volunteers of OpenStreetMap",
+    "page": "https://www.openstreetmap.org/copyright",
+    "licence": "ODbL 1.0",
+    "heights": "open laser scan",
+    "wikidata": "Q392564"
   }
 }

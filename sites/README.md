@@ -7,7 +7,7 @@
 ![The website in the style of Google Maps](google-style/public/preview.jpg)
 
 Full websites on open data: one in the style of Apple Maps on the web, one in the style of Google Maps on the web.
-Search, place pages, results, directions with turns and a preview of the drive, guides to 370 landmarks in 3D, satellite,
+Search, place pages, results, directions with turns and a preview of the drive, guides to 371 landmarks in 3D, satellite,
 globe, street photos, travel time, measuring, saved places, sharing, printing. Light and dark, wide and on a phone,
 English and Greek.
 
