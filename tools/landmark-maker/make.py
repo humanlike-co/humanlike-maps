@@ -143,7 +143,7 @@ def from_scan(i, detail=1.2, Z=None):
     half = i['half'] + 8
     if Z is None:
         if 'Z' not in i:
-            i['Z'] = scans.scan(*i['at0'], half)
+            i['Z'] = scans.scan(*i['at0'], half, g=i['g'])
         Z = i['Z'][0]
     if Z is None:
         return None
@@ -190,7 +190,7 @@ def against(i, P, res=0.5, reach=4):
     prepare(i)
     half = i['half'] + 8
     if 'Z' not in i:
-        i['Z'] = scans.scan(*i['at0'], half)
+        i['Z'] = scans.scan(*i['at0'], half, g=i['g'])
     Z = i['Z'][0]
     if Z is None:
         return None

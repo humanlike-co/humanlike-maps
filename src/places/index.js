@@ -358,6 +358,12 @@ class Places {
     // a map with padding has its centre elsewhere: sizes go by the zoom in the middle of the picture
     const { lng, lat } = map.getCenter()
     const middle = sight.depth(worldX(lng), worldY(lat))
+    // the map has jumped since its last picture, and its new middle lies behind the old camera: the next picture decides
+    if (!(middle > 0)) {
+      this.#decided = now - AGAIN + 60
+      this.#dirty = true
+      return false
+    }
     const front = sight.ground(sight.width / 2, sight.height / 2)
     const seen = front ? zoom - Math.log2(front[2] / middle) : zoom
     const { disc, letters } = sizesAt(seen, pitch)

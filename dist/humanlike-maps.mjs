@@ -1,4 +1,4 @@
-/*! humanlike-maps 1.1.2 | MIT | earcut (c) Mapbox, ISC | place icons from Maki, CC0 */
+/*! humanlike-maps 1.1.3 | MIT | earcut (c) Mapbox, ISC | place icons from Maki, CC0 */
 
 // src/again.js
 var PAUSES = [1, 3, 8, 20, 30];
@@ -329,14 +329,14 @@ function about(map) {
 var HOUSES_FROM = 14;
 var TILT = 8;
 var LAYER2 = "buildings-3d";
-var COLORS = { light: "#ecebe5", dark: "#5b7593" };
+var COLORS = { light: "#dddcd5", dark: "#5b7593" };
 var OPACITY = 0.94;
 var STANDING = ["!=", ["get", "hide_3d"], true];
 var lightOf = (theme) => ({
   anchor: "viewport",
   position: [1.29, 247, 39],
   color: "#ffffff",
-  intensity: theme === "dark" ? 0.22 : 0.17
+  intensity: theme === "dark" ? 0.22 : 0.14
 });
 var isLabel = ({ type }) => type === "symbol";
 var onMap = /* @__PURE__ */ new WeakMap();
@@ -809,7 +809,7 @@ function lighter(hex, white) {
 }
 
 // src/addresses.js
-var VERSION = "1.1.2";
+var VERSION = "1.1.3";
 var HOME = `https://cdn.jsdelivr.net/gh/humanlike-co/humanlike-maps@v${VERSION}/`;
 var SPRITES = `${HOME}styles/sprites/`;
 var LANDMARKS = `${HOME}landmarks/`;
@@ -2775,7 +2775,7 @@ var MATERIAL_WIDTHS = {
 };
 var cupertinoLight = {
   name: "Cupertino light",
-  houses: "#ecebe5",
+  houses: "#dddcd5",
   land: { 4: "#dfecb9", 7: "#e0f0c1", 10: "#dfefc1", 11: "#deecbf", 12: "#f5f4eb", 15: "#f6f4eb", 16: "#f4f0eb" },
   town: { 5: "#f1f0eb", 9: "#f1f0eb", 10: "#f4f1ea", 12: "#f6f4eb" },
   farm: { 7: "#e0f0c1", 11: "#dfedbf", 12: "#ddebbe", 15: "#e3efc8" },
@@ -5063,6 +5063,11 @@ var Places = class {
     this.#names.sort();
     const { lng, lat } = map.getCenter();
     const middle2 = sight.depth(worldX(lng), worldY(lat));
+    if (!(middle2 > 0)) {
+      this.#decided = now - AGAIN + 60;
+      this.#dirty = true;
+      return false;
+    }
     const front = sight.ground(sight.width / 2, sight.height / 2);
     const seen = front ? zoom - Math.log2(front[2] / middle2) : zoom;
     const { disc: disc3, letters } = sizesAt(seen, pitch);

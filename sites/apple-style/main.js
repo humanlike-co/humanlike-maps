@@ -7,7 +7,7 @@ import * as links from '../shared/links.js'
 import { addressLines, osmCode, streetOf } from '../shared/live.js'
 import { photoViewer } from '../shared/photos.js'
 import { streetView } from '../shared/street.js'
-import { $, actions, closeMenus, copy, dialog, draw, marked, moved, popover, printPage, say, sheet, sortable, suggestions } from '../shared/view.js'
+import { $, actions, chooseAll, closeMenus, copy, dialog, draw, keepTyping, marked, moved, popover, printPage, say, sheet, sortable, suggestions } from '../shared/view.js'
 
 const app = createApp({ look: 'apple', container: 'map', phone: 700 })
 const { map, ui, trip } = app
@@ -269,7 +269,7 @@ function drawTrip() {
   const { mode, routes, state, avoid, when } = trip
   const modes = [['car', 'car', 'Drive'], ['walk', 'walk', 'Walk'], ['bike', 'cycle', 'Cycle']]
   const bullet = (p, i) => (p ? html`<span class="bullet" data-role="${i === 0 ? 'start' : 'end'}" data-c="${colour(p.kind)}">${i === 0 ? '' : p.me ? icon('person', 13) : icon((kinds[p.kind] ?? kinds.place)[0], 12)}</span>` : html`<span class="bullet" data-role="add">${icon('plus', 11)}</span>`)
-  const last = trip.stops.length - 1
+  const last = trip.stops.length - 1, goOn = keepTyping(pageBox, '.stop input')
   draw(pageBox, html`
     <div class="modes" role="group" aria-label="How to go">${modes.map(([id, sign, word]) => html`<button type="button" data-do="mode" data-mode="${id}" aria-pressed="${String(id === mode)}" aria-label="${word}${trip.minutes[id] ? `, ${ui.time(trip.minutes[id])}` : ''}" title="${word}${trip.minutes[id] ? `, ${ui.time(trip.minutes[id])}` : ''}">${icon(sign, id === 'bike' ? 24 : 21)}</button>`)}</div>
     <div class="box stops">${trip.stops.map((p, i) => html`<div class="stop">${bullet(p, i)}<input data-i="${i}" value="${p?.name ?? ''}" placeholder="${i === 0 ? 'From' : i === last ? 'To' : 'Stop'}" aria-label="${i === 0 ? 'From' : i === last ? 'To' : `Stop ${i}`}" class="${p ? '' : 'blue'}">${trip.stops.length > 2 ? html`<button type="button" class="off" data-do="drop" data-i="${i}" aria-label="Leave out ${p?.name ?? 'this stop'}">${icon('close', 11)}</button>` : ''}<button type="button" class="drag" data-drag aria-label="Move ${p?.name ?? 'this stop'}, with the arrow keys too"></button></div>`)}
@@ -282,7 +282,7 @@ function drawTrip() {
       ${routes.length ? html`<p class="fine">Times are without traffic.</p>` : ''}
     </div>`)
   for (const field of pageBox.querySelectorAll('.stop input')) stopField(field)
-  if (aim != null) { const f = pageBox.querySelector(`.stop input[data-i="${aim}"]`); aim = null; f?.focus() }
+  if (aim != null) { const f = pageBox.querySelector(`.stop input[data-i="${aim}"]`); aim = null; f?.focus() } else goOn()
 }
 const dayWord = (date) => { const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return days === 0 ? '' : days === 1 ? 'tomorrow, ' : `${date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ` }
 const WORDS = { tolls: 'Tolls', motorways: 'Motorways', ferries: 'Ferries' }
@@ -293,17 +293,20 @@ const way = (r) => {
   const tag = trip.routes.length < 2 ? '' : r.min === quickest() ? 'Fastest' : r.km === shortest() ? 'Shortest' : ''
   return html`<div class="way" data-on="${String(on)}"><button type="button" data-do="route" data-id="${r.id}" aria-pressed="${String(on)}"><b>${ui.time(r.min)}</b><span>${trip.when?.type === 'arrive' ? `Leave at ${ui.clock(from)}` : `${ui.clock(to)} ETA`} · ${ui.dist(r.km * 1000)}</span><span>${dots(tag, r.via && `Via ${r.via}`)}</span></button><button type="button" class="i" data-do="details" data-id="${r.id}" aria-label="Steps of this way">${icon('info', 22)}</button></div>`
 }
+/** The ways make room for the list of places */
+const under = () => { const ways = $('.under', pageBox); if (ways) ways.hidden = !!$('.trip-hits > .hits:not([hidden])', pageBox) }
 function stopField(f) {
   const i = +f.dataset.i, box = document.createElement('div')
   box.className = 'hits'
   $('.trip-hits', pageBox).append(box)
-  f.addEventListener('focus', () => { f.select(); if (phone()) pull.set('full') })
+  chooseAll(f)
+  f.addEventListener('focus', () => { if (phone()) pull.set('full') })
   const own = () => [...(me ? [me] : [{ name: 'Your location', kind: 'person', dot: true, ask: true, area: 'The browser asks you first' }]), ...app.recents.all().filter((p) => !trip.stops.some((s) => s && same(s, p))).slice(0, 5).map((p) => ({ ...p, recent: true }))]
   suggestions(f, box, {
     find: (text, tell) => (text && text !== trip.stops[i]?.name ? app.suggest(text, (list, busy, state) => tell(list.filter((p) => !p.group), busy, state)) : tell(own())),
     show: (list, { busy, state, text }) => html`<div class="box rows">${list.length ? list.map((p, n) => hit(p, n, text)) : busy ? spinner('Searching…') : note(state === 'silent' ? 'The search does not answer right now.' : 'No Results')}</div>`,
-    onopen: () => { $('.under', pageBox).hidden = true },
-    onclose: () => { const under = $('.under', pageBox); if (under) under.hidden = false; if (f.isConnected && !f.value.trim() && trip.stops[i]) f.value = trip.stops[i].name },
+    onopen: under,
+    onclose: () => { under(); if (f.isConnected && !f.value.trim() && trip.stops[i]) f.value = trip.stops[i].name },
     onpick: async (p) => {
       if (p.ask) { try { me = p = await app.locate() } catch (e) { say(e.message); f.value = ''; return } }
       setStop(i, p)

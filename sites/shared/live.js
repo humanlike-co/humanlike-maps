@@ -253,7 +253,8 @@ export const weather = (at) => {
 const day = (t) => new Date(t).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 const fromPanoramax = (f) => {
   const p = f.properties, link = (rel) => f.links?.find((l) => l.rel === rel)?.id
-  return { id: f.id, at: f.geometry.coordinates, heading: p['view:azimuth'], src: f.assets.sd?.href ?? f.assets.hd.href, round: p['pers:interior_orientation']?.field_of_view === 360, by: p['geovisio:producer'], licence: p.license, when: p.datetime && day(p.datetime), page: `https://panoramax.xyz/?focus=pic&pic=${f.id}`, from: 'Panoramax', previous: link('prev'), next: link('next') }
+  const by = p['geovisio:producer']?.replace(/@[\w.-]+\.\w+$/, '') // some sign with their e-mail address: its first part names them as well, and the link leads to the photo's own page
+  return { id: f.id, at: f.geometry.coordinates, heading: p['view:azimuth'], src: f.assets.sd?.href ?? f.assets.hd.href, round: p['pers:interior_orientation']?.field_of_view === 360, by, licence: p.license, when: p.datetime && day(p.datetime), page: `https://panoramax.xyz/?focus=pic&pic=${f.id}`, from: 'Panoramax', previous: link('prev'), next: link('next') }
 }
 /** One picture of Panoramax by its number, with the ones before and after it on the way */
 export const streetPhoto = (id) => once(`street ${id}`, async () => {

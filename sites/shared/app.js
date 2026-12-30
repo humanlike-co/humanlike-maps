@@ -400,12 +400,22 @@ export function createApp({ look, container, phone = 700, start = ATHENS, result
     let more = [], state
     try { more = await live.suggest(text, { at, zoom }) } catch { state = 'silent' }
     if (my !== typing) return
-    tell(join(known, more, first), false, state)
-    // streets and shops come out of the map itself: where it was still loading, they join the list once they are there
+    let told = join(known, more, first)
+    tell(told, !ready, state)
+    // streets and shops come out of the map itself. While it is loading, the list looks again with every part of the town that arrives, and only at the end does it say that there is nothing
     if (ready) return
-    await settled(9000)
-    const late = my === typing ? onMap() : []
-    if (late.some((p) => !first.some((q) => twice(p, q)))) tell(join(known, more, late), false, state)
+    let fresh = false
+    const arrived = (e) => { if (e.sourceId === 'osm' && e.tile) fresh = true }, seen = (list) => list.map((p) => `${p.name} ${p.label}`).join('|')
+    map.on('sourcedata', arrived)
+    for (let end = Date.now() + 9000, done = false; !done && my === typing;) {
+      await wait(150)
+      done = map.loaded() || Date.now() > end
+      if (my !== typing || !(done || fresh)) continue
+      fresh = false
+      const next = join(known, more, onMap())
+      if (done || seen(next) !== seen(told)) tell((told = next), !done, state)
+    }
+    map.off('sourcedata', arrived)
   }
   const stopTyping = () => { typing++ }
 

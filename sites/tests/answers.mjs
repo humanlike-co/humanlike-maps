@@ -20,6 +20,9 @@ const slim = (text) => {
 let kept
 const read = () => (kept ??= fs.existsSync(FILE) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(FILE))) : {})
 
+/** What the file holds for a question: null when nothing is recorded, undefined when nobody there is one of the services */
+export const recorded = (url, body) => (SERVICES.test(url) ? read()[body ? `${url} ${body}` : url] ?? null : undefined)
+
 /** Answers the questions of a page from the file; what is not there goes to `missing` and is asked for real, or with `strict` refused */
 // `spoil` is put behind every word of every answer, and in the place of every website; `lose` says which questions get no answer
 export async function replay(page, { missing = new Set(), strict = false, picture, spoil, lose } = {}) {

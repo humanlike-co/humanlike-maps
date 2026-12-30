@@ -103,6 +103,7 @@ export interface Kit {
   onclear: Part
   hide: Part
   instead: Part
+  sift: Part
   fit: Part
   /* Small signs: `ui.badge.line('M2')`, `ui.badge.stars(4.5)` */
   badge: Record<

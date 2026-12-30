@@ -41,7 +41,7 @@ def scan(i):
     make.prepare(i)
     if 'Z' not in i:
         try:
-            i['Z'] = scans.scan(*i['at0'], i['half'] + 8)
+            i['Z'] = scans.scan(*i['at0'], i['half'] + 8, g=i['g'])
         except Exception as e:
             i['Z'] = (None, None)
     return i

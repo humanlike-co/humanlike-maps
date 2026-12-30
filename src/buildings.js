@@ -5,14 +5,14 @@ import { about, styleReady } from './images.js'
 export const HOUSES_FROM = 14 // zoom level from which the tiles know how high the houses are
 const TILT = 8 // degrees from which they stand
 export const LAYER = 'buildings-3d' // and the name of its source
-const COLORS = { light: '#ecebe5', dark: '#5b7593' }
+const COLORS = { light: '#dddcd5', dark: '#5b7593' }
 const OPACITY = 0.94
 const STANDING = ['!=', ['get', 'hide_3d'], true]
 const lightOf = (theme) => ({
   anchor: 'viewport',
   position: [1.29, 247, 39],
   color: '#ffffff',
-  intensity: theme === 'dark' ? 0.22 : 0.17,
+  intensity: theme === 'dark' ? 0.22 : 0.14,
 })
 const isLabel = ({ type }) => type === 'symbol'
 

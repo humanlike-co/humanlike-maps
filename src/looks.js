@@ -50,7 +50,7 @@ const MATERIAL_WIDTHS = {
 
 const cupertinoLight = {
   name: 'Cupertino light',
-  houses: '#ecebe5',
+  houses: '#dddcd5',
   land: { 4: '#dfecb9', 7: '#e0f0c1', 10: '#dfefc1', 11: '#deecbf', 12: '#f5f4eb', 15: '#f6f4eb', 16: '#f4f0eb' },
   town: { 5: '#f1f0eb', 9: '#f1f0eb', 10: '#f4f1ea', 12: '#f6f4eb' },
   farm: { 7: '#e0f0c1', 11: '#dfedbf', 12: '#ddebbe', 15: '#e3efc8' },

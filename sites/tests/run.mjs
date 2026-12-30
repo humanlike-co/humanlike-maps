@@ -39,6 +39,10 @@ const MORE = {
 }
 /** Runs in the page: small helpers for the states above, and a print and a clipboard that only take notes */
 const helpers = () => {
+  // only Chrome tells a field that is taken off the page that it lost the focus. Here it says nothing, as in Firefox and Safari
+  let taking = false
+  for (const how of ['replaceChildren', 'replaceWith', 'remove']) { const real = Element.prototype[how]; Element.prototype[how] = function (...what) { const was = taking; taking = true; try { return real.apply(this, what) } finally { taking = was } } }
+  for (const kind of ['blur', 'focusout']) addEventListener(kind, (e) => { if (taking) e.stopImmediatePropagation() }, true)
   // what the map itself does not show now: every condition of these layers once, however often and in whatever order they stand there
   window.hidden = () => JSON.stringify(['place-pins', 'landmark-pins', 'landmark-names', 'landmark-names-far', 'landmark-drawings'].filter((id) => app.map.getLayer(id)).map((id) => { const flat = (f) => (Array.isArray(f) && f[0] === 'all' ? f.slice(1).flatMap(flat) : [JSON.stringify(f ?? true)]); return [id, ...[...new Set(flat(app.map.getFilter(id)))].sort()] }))
   window.wait = (ms) => new Promise((go) => setTimeout(go, ms))
@@ -93,6 +97,7 @@ const tests = []
 const add = (name, site, size, run, more = {}) => tests.push({ name: `${site} ${size} ${name}`, site, size, run, ...more })
 for (const site of ['google', 'apple']) for (const size of ['wide', 'phone']) for (const [state, code] of Object.entries({ ...STATES, ...MORE[site], ...(size === 'phone' && UP) })) add(`buttons: ${state}`, site, size, async (t) => {
   await t.js(`${START}; ${code}`); await wait(600)
+  await t.js('for (let i = 0; i < 40 && app.map.isMoving(); i++) await wait(100)') // some buttons only stay from near: while the map still flies, it is not decided
   for (const f of await t.page.evaluate(faults)) t.fail(f)
   const buttons = await t.page.evaluate(seen)
   t.ok(buttons.length > 0, 'there are buttons')
@@ -136,7 +141,7 @@ for (const site of ['google', 'apple']) {
   add('free text, a kind in words', site, 'wide', async (t) => {
     await t.js(SEARCH[site]); await t.type(FIELD[site], 'museums'); await t.key('Enter'); await t.until("app.results?.group === 'museum' && app.results.places.length > 3", 'museums are found')
     await t.js(`app.home(); ${SEARCH[site]}`); await t.type(FIELD[site], 'White Tower'); await t.key('Enter'); await t.until("app.place?.name === 'White Tower'", 'a landmark far away opens')
-    await t.js(`app.home(); ${SEARCH[site]}`); await t.type(FIELD[site], 'zzqqxx'); await t.key('Enter'); await t.until("/Nothing|No Results|not found/i.test(document.querySelector('.panel').innerText)", 'nothing found is said')
+    await t.js(`app.home(); ${SEARCH[site]}`); await t.until('!app.map.isMoving()', 'the map stands still'); await t.type(FIELD[site], 'zzqqxx'); await t.key('Enter'); await t.until("app.results?.state === 'none' && /Nothing|No Results|not found/i.test(document.querySelector('.panel').innerText)", 'nothing found is said')
   })
   add('cities, countries, streets, addresses', site, 'wide', async (t) => {
     const first = (what) => `document.querySelector('.hit')?.textContent.includes(${JSON.stringify(what)})`, type = async (text) => { await t.js(`app.home(); ${SEARCH[site]}`); await t.type(FIELD[site], text) }
@@ -155,8 +160,13 @@ for (const site of ['google', 'apple']) {
     const chosen = "document.querySelector('.hit[aria-selected=true] small')?.previousElementSibling.textContent.trim()"
     await t.js("app.home(); app.map.jumpTo({ center: [-0.1419, 51.5152], zoom: 16 }); await app.settled(9000); app.map.loaded = () => false; app.map.querySourceFeatures = () => []"); await type('oxford'); await t.until(first('Oxford'), 'the town comes at once'); await t.key('ArrowDown')
     const name = await t.js(`return ${chosen}`)
-    await t.js("delete app.map.loaded; delete app.map.querySourceFeatures; app.map.fire('idle'); await wait(500)"); t.ok(name && (await t.js(`return ${chosen}`)) === name, 'a chosen row stays chosen when a street joins late')
+    await t.js("delete app.map.loaded; delete app.map.querySourceFeatures; await wait(700)"); t.ok(name && (await t.js(`return ${chosen}`)) === name, 'a chosen row stays chosen when a street joins late')
     await t.key('Enter'); await t.until(`app.place?.name === ${JSON.stringify(name)}`, 'and Enter opens it')
+    // a street that nothing else is called like: while the map loads, the list says that it is looking, not that there is nothing
+    await t.js("app.home(); app.map.jumpTo({ center: [23.73, 37.9765], zoom: 16 }); await app.settled(9000); app.map.loaded = () => false; app.map.querySourceFeatures = () => []"); await type('karneadou'); await wait(900)
+    const says = "document.querySelector('[role=listbox]:not([hidden])')?.innerText"; t.ok(await t.js(`return /Searching/.test(${says})`), 'the list is still looking while the streets load')
+    await t.js('delete app.map.querySourceFeatures; app.map.fire("sourcedata", { sourceId: "osm", tile: {} })'); await t.until(first('Karneadou'), 'the street comes with its part of the town, before the whole map is there')
+    await t.js("app.map.querySourceFeatures = () => []"); await type('karneadouz'); await wait(900); t.ok(await t.js(`return /Searching/.test(${says})`), 'a name nobody has: still looking'); await t.js('delete app.map.loaded; delete app.map.querySourceFeatures'); await t.until(`/Nothing|No Results/.test(${says})`, 'and at the end the list says that there is nothing')
     await t.js(`app.setLang('el'); ${SEARCH[site]}`); await type('λονδ'); await t.until(first('Λονδίνο'), 'the same in Greek')
   })
   add('a kind of place from far away', site, 'wide', async (t) => {
@@ -174,6 +184,18 @@ for (const site of ['google', 'apple']) {
     await t.js(STATES.place); await t.click('[data-do=save]'); if (site === 'google') { await wait(200); await t.click('[data-l=want]') }
     await t.until('app.saved.all().length === 1', 'it is saved'); await t.open(t.url); t.ok(await t.js("return app.saved.all()[0]?.name === 'Acropolis Museum'"), 'also after loading again')
     t.ok(await t.js("return app.recents.all()[0]?.name === 'Acropolis Museum'"), 'and it is in the recents')
+  })
+  add('a button that is made anew while someone presses it', site, 'wide', async (t) => {
+    await t.js(STATES.place); await t.js("window.opened = 0; app.on('trip', (_, what) => { if (what === 'open') opened++ })"); await t.page.mouse.move(...(await t.js("const r = document.querySelector('.panel [data-do=ways]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]")))
+    await t.page.mouse.down(); t.ok(await t.js("const b = document.querySelector('.panel [data-do=ways]'); app.emit('place', app.place, {}); return !b.isConnected"), 'the card is made anew meanwhile'); await t.page.mouse.up(); await wait(300); t.ok((await t.js('return opened')) === 1, 'the click counts, and once')
+  })
+  add('typing a stop while the ways arrive', site, 'wide', async (t) => {
+    const ways = "document.querySelector('.under')?.checkVisibility()", list = "[...document.querySelectorAll('.trip-hits > *')].some((e) => e.checkVisibility())"
+    await t.js(`app.directions({from:${FROM},to:${TO},mode:'car'})`); await t.until("app.trip.state === 'ready' && document.querySelector('.way')?.checkVisibility()", 'the ways stand in the panel'); t.ok(await t.js(`return ${ways} && !${list}`), 'and no list of places')
+    await t.type(".stop input[data-i='1']", 'zap'); await t.until(list, 'the list of places'); t.ok(!(await t.js(`return ${ways}`)), 'it takes the place of the ways'); await t.js("app.trip.setMode('car'); await until(() => app.trip.state === 'ready')"); await wait(400)
+    t.ok(await t.js("const f = document.activeElement; return f.dataset.i === '1' && f.value === 'zap' && f.selectionStart === 3"), 'the ways are made anew: one types on'); await t.page.keyboard.type('peion', { delay: 25 }); await t.until("document.activeElement.value === 'zappeion' && " + list, 'and finds'); t.ok(!(await t.js(`return ${ways}`)), 'still no ways under the list')
+    await t.key('Escape'); await t.until(`${ways} && !${list}`, 'Escape brings the ways back'); await t.js('app.home()'); await wait(300); await t.js("app.directions({mode:'car'})"); await wait(300)
+    t.ok(await t.js(`return ${site === 'google' ? `${list} && document.activeElement.dataset.i === '0'` : `!${list}`}`), site === 'google' ? 'without places the first field waits for one' : 'without places nothing covers the page')
   })
   add('directions: swap, stops, avoid', site, 'wide', async (t) => {
     await t.js(STATES.trip); const first = await t.js('return app.trip.route.min')

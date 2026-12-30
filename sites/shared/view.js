@@ -117,6 +117,36 @@ export function suggestions(input, box, { find, show, onpick, onenter, onopen, o
   return { look, close, get open() { return !box.hidden } }
 }
 
+// A card is drawn anew when more is known about its place, a list when more is found. A button that goes between press and release would lose the click: the same button in its place gets it.
+// A finger needs no help, its click comes when it goes up
+let held = null
+const button = (e) => e?.closest?.('[data-do], [data-pick]'), says = (b) => JSON.stringify({ ...b.dataset, ...(b.dataset.pick && { text: b.textContent }) })
+addEventListener('pointerdown', (e) => { const b = e.pointerType === 'mouse' && e.button === 0 && button(e.target); held = b ? { b, says: says(b) } : null }, true)
+addEventListener('pointerup', (e) => {
+  const was = held, next = was && !was.b.isConnected && button(document.elementFromPoint(e.clientX, e.clientY))
+  held = null
+  if (next && says(next) === was.says) setTimeout(() => next.click())
+}, true)
+
+/** Someone may be typing in a field while its page is drawn anew. Call this before the drawing, and what it gives after it: they go on where they were, if the field still stands for the same thing */
+export function keepTyping(box, field) {
+  const f = document.activeElement
+  if (!box.contains(f) || !f.matches(field) || f.getAttribute('aria-expanded') !== 'true') return () => {}
+  const { value, defaultValue, selectionStart, selectionEnd } = f
+  return () => {
+    const next = box.querySelector(`${field}[data-i="${f.dataset.i}"]`)
+    if (next?.defaultValue !== defaultValue) return
+    next.value = value
+    next.focus({ preventScroll: true })
+    next.setSelectionRange(selectionStart, selectionEnd)
+  }
+}
+
+/** The whole text of a field is chosen when one comes to it, so typing replaces it. Safari takes the choice back when the mouse button goes up: that does not count then */
+export function chooseAll(field) {
+  field.addEventListener('focus', () => { field.select(); field.addEventListener('mouseup', (e) => e.preventDefault(), { once: true }) })
+}
+
 /** A small card beside a button. Closes with Escape, with a tap elsewhere and with the button. */
 let menu = null
 export function popover(anchor, content, { side = 'bottom', cls = '', gap = 8, at, onclose } = {}) {

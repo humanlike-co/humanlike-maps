@@ -59,7 +59,9 @@ def rises(i):
     except Exception as x:
         print('    no height map', repr(x)[:90], flush=True)
         return None
-    return g if np.percentile(e, 96) - np.percentile(e, 4) >= 18 else None
+    return (
+        g if np.percentile(e, 96) - np.percentile(e, 4) >= max(18, min(30, 0.075 * math.sqrt(g.area))) else None
+    )  # over a wide ground 18 m are a gentle slope and no rock (Topkapı, Agra, the palaces of Seoul)
 
 
 def rock(g, at):

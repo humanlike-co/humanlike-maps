@@ -738,19 +738,25 @@ function addRoutes(ui, o) {
     const cover = () => ({ top: 0, bottom: 0, left: 0, right: 0, ...o.covered?.() }), size = () => { const c = cover(); return { ...c, top: c.top + (map.getCanvas().clientHeight - c.top - c.bottom) * .42 } }
     const frame = (soft) => { const p = along(line, cum, m).at, opt = { center: p, bearing, zoom, pitch, padding: size() }; soft && !calm() ? map.easeTo({ ...opt, duration: 700 }) : map.jumpTo(opt) }
     const secondsLeft = () => steps.reduce((s, x, i) => { const a = turnAt[i], b = turnAt[i + 1] ?? total; return m >= b || b <= a ? s : s + x.s * (b - Math.max(a, m)) / (b - a) }, 0)
+    // the bar stays the same element and only its words change: a new one between press and release would swallow the click on End, and take the place of someone on the keyboard
+    const tell = (min, metres) => {
+      const fresh = ui.arrivalBar({ min, metres }), now = bar?.querySelectorAll('b, small')
+      if (now) { fresh.querySelectorAll('b, small').forEach((e, i) => { if (now[i].textContent !== e.textContent) now[i].textContent = e.textContent }); return }
+      bar = fresh; foot.append(bar); bar.onclick = (e) => { const a = e.target.closest('[data-act]')?.dataset.act; if (a === 'end') api.stop(true); if (a === 'all') view(!follow) }
+    }
     const words = () => {
       while (k < steps.length - 1 && m >= turnAt[k] - 1) k++
       const s = steps[k], left = Math.max(0, turnAt[k] - m), next = steps[k + 1], lanes = left < 420 && s.lanes?.some((l) => !l.ok) ? s.lanes : null, then = next && next.type !== 'arrive' && turnAt[k + 1] - turnAt[k] < 130 ? next.turn : null, key = [k, !!lanes, then].join()
       const road = s.type === 'arrive' ? route.to?.name ?? 'Your destination' : s.road || s.text
       if (key !== shown) { shown = key; const g = ui.nextTurn({ turn: s.turn, metres: left, road, then, lanes }); top.querySelector('.mu-guide')?.remove(); top.prepend(g) } else { const t = top.querySelector('.mu-guide-m'), w = ui.dist(left); if (t.textContent !== w) t.textContent = w }
-      const min = secondsLeft() / 60, key2 = `${Math.round(min)} ${ui.dist(total - m)}`; if (bar?.key !== key2) { const b = ui.arrivalBar({ min, metres: total - m }); b.key = key2; b.onclick = (e) => { const a = e.target.closest('[data-act]')?.dataset.act; if (a === 'end') api.stop(true); if (a === 'all') view(!follow) }; bar ? bar.replaceWith(b) : foot.append(b); bar = b }
+      const min = secondsLeft() / 60, key2 = `${Math.round(min)} ${ui.dist(total - m)}`; if (bar?.key !== key2) { tell(min, total - m); bar.key = key2 }
       const lim = route.limits?.filter(([from]) => from <= m).at(-1)?.[1]; if (lim !== limitNow) { limitNow = lim; foot.querySelector('.mu-limit')?.remove(); if (lim) foot.prepend(ui.badge.limit(lim)) }
       const e = route.events?.find((x) => x.m > m && x.m - m < 350), warn = top.querySelector('.mu-ahead'); if (!e) warn?.remove(); else { const text = `${{ camera: 'Speed camera', roadwork: 'Roadworks', crash: 'Crash', closed: 'Road closed', jam: 'Slow traffic', hazard: 'Hazard', police: 'Police' }[e.kind]} in ${ui.dist(e.m - m)}`; if (!warn) top.append(dom(html`<div class="mu-ahead">${ui.raw.incident(e.kind, 26)}<span>${text}</span></div>`)); else warn.lastElementChild.textContent = text }
     }
     const show = (dt = 1) => {
       const c = paint(), p = along(line, cum, m), ahead = along(line, cum, m + 22).at, want = m > total - 4 ? bearing : heading(p.at, ahead), turnBy = ((want - bearing + 540) % 360) - 180; bearing = (bearing + turnBy * Math.min(1, dt * 2.6) + 360) % 360
       puck.setLngLat(p.at).setRotation(want); const t = Math.max(1e-6, Math.min(1 - 1e-6, m / total)); if (map.getLayer(`${id}-on`)) for (const [n, color] of [['edge', c.edge], ['on', c.on]]) map.setPaintProperty(`${id}-${n}`, 'line-gradient', ['step', ['line-progress'], 'rgba(120,130,150,.35)', t, color])
-      if (follow) frame(); words(); if (m >= total - 1) { api.pause(); const e = ui.nextTurn({ turn: 'arrive', road: route.to?.name ?? 'You have arrived' }); e.querySelector('.mu-guide-m').textContent = 'You have arrived'; top.replaceChildren(e); const b = ui.arrivalBar({ min: 0, metres: 0 }); b.onclick = bar.onclick; bar.replaceWith(b); bar = b; onend?.() }
+      if (follow) frame(); words(); if (m >= total - 1) { api.pause(); const e = ui.nextTurn({ turn: 'arrive', road: route.to?.name ?? 'You have arrived' }); e.querySelector('.mu-guide-m').textContent = 'You have arrived'; top.replaceChildren(e); tell(0, 0); onend?.() }
     }
     const api = {
       // one position from the phone; it is moved onto the road. onoff(metres) is called when it is too far away: ask for a new route then

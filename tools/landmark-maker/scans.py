@@ -1,6 +1,6 @@
 # Open laser scans, no key: height above ground around any point, in metres, north up. One small reader per country.
 import collections, functools, http.client, io, math, os, re, sys, threading, time, hashlib, urllib.parse, urllib.request, zipfile
-import numpy as np
+import numpy as np, shapely
 from PIL import Image
 from scipy import ndimage
 import hill, osm
@@ -279,8 +279,9 @@ def local(A, e0, n0, e1, n1, proj, F, half, res):
     )
 
 
-def scan(lat, lon, half, res=0.5, only=None):
-    """-> height above ground (metres, north up, 2*half wide), name of the source; None where no open scan is known"""
+def scan(lat, lon, half, res=0.5, only=None, g=None):
+    """-> height above ground (metres, north up, 2*half wide), name of the source; None where no open scan is known.
+    g = the outline in metres around the point: where a scan ends inside it, at a border, the rest would look flat, so that scan is not used"""
     F = osm.Flat(lat, lon)
     for k, (b, proj, top, ground, name, lic) in LAND.items():
         if only and k != only or not (b[0] < lat < b[2] and b[1] < lon < b[3]):
@@ -297,8 +298,13 @@ def scan(lat, lon, half, res=0.5, only=None):
             continue
         if np.isnan(A).mean() > 0.5 or np.nanmax(A) - np.nanmin(A) < 3:
             continue
+        end = A < -400
+        x = (
+            np.arange(len(A)) + 0.5
+        ) * res - half  # France writes -9999 where its scan ends. The others leave it empty, but glass and water too
+        if g is not None and end.any() and end[shapely.contains_xy(g, *np.meshgrid(x, -x))].mean() > 0.1:
+            continue
         if ground == 'map':
-            x = (np.arange(len(A)) + 0.5) * res - half
             A = A - hill.heights((lat, lon), *np.meshgrid(x, -x), 16)
         elif ground:
             g = local(ground(e0, n0, e1, n1), e0, n0, e1, n1, proj, F, half, res)

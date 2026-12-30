@@ -115,6 +115,7 @@ do not know and invent nothing. There are no accounts: saved places stay in the 
 | What comes up for some letters | `node tests/places.mjs "new yo"` |
 | Both sites online, with the live services | `node tests/online.mjs https://one.example https://two.example` |
 | Pictures of many states, to look at | `node tests/look.mjs tests/scenes.json` |
+| The main flows in Firefox and in Safari's engine, once in `tests`: `npm install --no-save playwright && npx playwright install firefox webkit` | `node tests/engines.mjs` |
 | The same in Apple's own browser engine, on a Mac, with the live services | `swiftc -O tests/webkit.swift -o /tmp/webkit && /tmp/webkit dist tests/scenes.json /tmp/pictures` |
 
 The check answers for the services from `tests/answers.json.gz`, so it asks them nothing. On one computer it takes some

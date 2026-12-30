@@ -9,7 +9,7 @@ import { addressLines, osmCode, streetOf } from '../shared/live.js'
 import { photoViewer } from '../shared/photos.js'
 import { store } from '../shared/store.js'
 import { streetView } from '../shared/street.js'
-import { $, actions, closeMenus, copy, dialog, draw, marked, moved, popover, printPage, say, sheet, sortable, suggestions } from '../shared/view.js'
+import { $, actions, chooseAll, closeMenus, copy, dialog, draw, keepTyping, marked, moved, popover, printPage, say, sheet, sortable, suggestions } from '../shared/view.js'
 import { tile, town } from './pictures.js'
 
 const app = createApp({ look: 'google', container: 'map', phone: 700, resultColour: '#ea4335' })
@@ -71,7 +71,10 @@ function paint() {
 }
 /** Tells the map how much of it the panels cover */
 function place() {
-  if (phone() && document.body.classList.contains('aiming')) return // the list of places lies over the whole map for a moment
+  // asked anew each time: only Chrome tells a field that is taken off the page that it lost the focus, so a list cannot say when it is gone
+  const aiming = [...document.querySelectorAll('.stop-hits')].some((list) => list.getClientRects().length > 0)
+  document.body.classList.toggle('aiming', aiming)
+  if (phone() && aiming) return // the list of places lies over the whole map for a moment
   const small = phone(), open = !panel.hidden && !document.body.classList.contains('folded')
   const left = small || looking() ? 0 : 72 + (open ? panel.offsetWidth : 0) + (beside.hidden ? 0 : beside.offsetWidth + 8)
   const bottom = small && !riding && !looking() ? Math.min(pull.height, innerHeight * 0.55) : 0, top = small && !looking() ? (tripTop.hidden ? 56 : tripTop.offsetHeight) : 0
@@ -326,9 +329,10 @@ function drawTrip() {
   const top = small
     ? html`<div class="top-line"><button type="button" class="round-x" data-do="back" aria-label="Close directions">${icon('arrow', 24)}</button>${stops}</div>${add}<div class="trip-hits"></div>${modes}`
     : html`<header class="trip-head"><div class="modes-line">${modes}<button type="button" class="round-x" data-do="back" aria-label="Close directions">${icon('close', 24)}</button></div>${stops}${add}</header><div class="trip-hits"></div>`
+  const goOn = keepTyping(headBox, '.stop input')
   if (small) { draw(tripTop, top); draw(pageBox, trip.complete || state !== 'empty' ? rest : note('Where to?', 'Type a start and a destination, or tap them on the map.')) } else draw(pageBox, html`${top}${rest}`)
   for (const f of headBox.querySelectorAll('.stop input')) stopField(f, headBox)
-  if (aim != null) { const f = headBox.querySelector(`.stop input[data-i="${aim}"]`); aim = null; f?.focus() }
+  if (aim != null) { const f = headBox.querySelector(`.stop input[data-i="${aim}"]`); aim = null; f?.focus() } else goOn()
 }
 const way = (r) => {
   const on = r.id === trip.chosen, { from, to } = trip.times(r)
@@ -339,13 +343,13 @@ function stopField(f, box) {
   const i = +f.dataset.i, list = document.createElement('div')
   list.className = 'stop-hits'
   $('.trip-hits', box).append(list)
-  f.addEventListener('focus', () => f.select())
+  chooseAll(f)
   const own = () => [...(me ? [me] : [{ name: 'Your location', kind: 'person', ask: true, area: 'The browser asks you first' }]), ...app.recents.all().filter((p) => !trip.stops.some((s) => s && same(s, p))).slice(0, 5).map((p) => ({ ...p, recent: true }))]
   suggestions(f, list, {
     find: (text, tell) => (text && text !== trip.stops[i]?.name ? app.suggest(text, (all, busy, state) => tell(all.filter((p) => !p.group), busy, state)) : tell(own())),
     show: (all, { busy, state, text }) => html`<div class="list">${all.length ? all.map((p, n) => hit(p, n, text === trip.stops[i]?.name ? '' : text)) : busy ? spinner('Searching') : note(state === 'silent' ? 'The search does not answer right now' : 'Nothing found')}</div>`,
-    onopen: () => { document.body.classList.add('aiming'); place() },
-    onclose: () => { document.body.classList.remove('aiming'); if (f.isConnected && !f.value.trim() && trip.stops[i]) f.value = trip.stops[i].name; place() },
+    onopen: place,
+    onclose: () => { if (f.isConnected && !f.value.trim() && trip.stops[i]) f.value = trip.stops[i].name; place() },
     onpick: async (p) => {
       if (p.ask) { try { me = p = await app.locate() } catch (e) { say(e.message); f.value = ''; return } }
       setStop(i, p)
@@ -405,7 +409,7 @@ app.on('results', (r) => {
   if (filters) setFilters()
 })
 app.on('trip', (t, what) => {
-  if (what === 'open') { stopRide(); view.forget(); closeMenus(); field.close(); past = []; options = false; typed(''); if (!t.stops.some(Boolean)) aim = phone() ? null : 0; now = { page: 'directions' }; unfold(); paint(); body.scrollTop = 0; if (phone()) pull.set(t.complete ? 'half' : 'peek'); return }
+  if (what === 'open') { stopRide(); view.forget(); closeMenus(); field.close(); past = []; options = false; typed(''); if (!t.stops.some(Boolean)) aim = phone() || matchMedia('(pointer: coarse)').matches ? null : 0 /* a finger would bring the keyboard up */; now = { page: 'directions' }; unfold(); paint(); body.scrollTop = 0; if (phone()) pull.set(t.complete ? 'half' : 'peek'); return }
   if (now?.page === 'steps' && what === 'chosen') { PAGES.steps(); return }
   if (now?.page !== 'directions') return
   if (what === 'minutes') { for (const b of document.querySelectorAll('.modes [data-mode]')) if (t.minutes[b.dataset.mode]) { $('span', b).textContent = ui.time(t.minutes[b.dataset.mode]); b.setAttribute('aria-label', dots(b.title, ui.time(t.minutes[b.dataset.mode]))) } return }

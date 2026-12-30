@@ -103,6 +103,8 @@ The two websites in [`sites/`](../sites) are made this way: their panels are the
 | `ui.routes(routes, { from, to, names: true, fit: { pitch: 0 } })` | Names beside both ends, and how the map moves there; `fit: false` leaves it where it is |
 | `ui.stop('start', '', 'Syntagma')` | One end of a way, with its name. It changes sides at the edge of the map |
 | `ui.guide(route, { report: false })` | Guidance without the button for reports |
+| `ui.instead(['Syntagma'], ['place-pins'])` | The map's own names of places you draw yourself step back, in the layers you name. It gives a function that brings them back |
+| `ui.sift(['place-pins'], [['!=', ['get', 'class'], 'bank']])`, `ui.hide(['place-pins'])` | More conditions for what a layer shows, or the whole layer away, until you call the function they give |
 | `ui.again()` | Puts pins and lines back after a change of look that sends no `style.load` |
 | `MapUI.fromTags(tags, at, spell)`, `MapUI.tagsOf(answer)` | OpenStreetMap's tags, or an answer of Nominatim, as a place for `ui.card`. `spell` writes the address, for example `(text) => text` for Greek letters |
 | `MapUI.polite(url)` | Asks a free service, at most once a second for each server |
